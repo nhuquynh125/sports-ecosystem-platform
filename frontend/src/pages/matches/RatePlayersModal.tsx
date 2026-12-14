@@ -49,7 +49,10 @@ function RateForm({ match, meId, onDone }: { match: PickupMatch; meId: number; o
   const ready = targets.filter((p) => (drafts[p.user.id]?.skill ?? 0) > 0 && (drafts[p.user.id]?.punctuality ?? 0) > 0)
 
   function patch(userId: number, change: Partial<Draft>) {
-    setDrafts((prev) => ({ ...prev, [userId]: { skill: 0, punctuality: 0, comment: '', ...prev[userId], ...change } }))
+    setDrafts((prev) => {
+  const base = { skill: 0, punctuality: 0, comment: '' }
+  return { ...prev, [userId]: { ...base, ...prev[userId], ...change } }
+})
   }
 
   async function submit() {
