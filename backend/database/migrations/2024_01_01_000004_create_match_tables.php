@@ -29,7 +29,11 @@ return new class extends Migration {
         DB::statement("CREATE INDEX ix_tournament_matches_tournament_id ON tournament_matches (tournament_id)");
         DB::statement("CREATE INDEX ix_tournament_matches_match_date ON tournament_matches (match_date)");
         // No two matches can share court+date+slot
-        DB::statement("CREATE UNIQUE INDEX uq_tournament_matches_court_date_slot ON tournament_matches (court_id, match_date, time_slot) WHERE court_id IS NOT NULL AND match_date IS NOT NULL AND time_slot IS NOT NULL");
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("CREATE UNIQUE INDEX uq_tournament_matches_court_date_slot ON tournament_matches (court_id, match_date, time_slot) WHERE court_id IS NOT NULL AND match_date IS NOT NULL AND time_slot IS NOT NULL");
+        } else {
+            DB::statement("CREATE UNIQUE INDEX uq_tournament_matches_court_date_slot ON tournament_matches (court_id, match_date, time_slot)");
+        }
 
         Schema::create('match_events', function (Blueprint $table) {
             $table->id();

@@ -65,7 +65,7 @@ return new class extends Migration {
         });
         DB::statement("ALTER TABLE pickup_ratings ADD CONSTRAINT ck_pickup_ratings_skill CHECK (skill_score BETWEEN 1 AND 5)");
         DB::statement("ALTER TABLE pickup_ratings ADD CONSTRAINT ck_pickup_ratings_punctuality CHECK (punctuality_score BETWEEN 1 AND 5)");
-        DB::statement("ALTER TABLE pickup_ratings ADD CONSTRAINT ck_pickup_ratings_no_self CHECK (rater_id != rated_user_id)");
+        if (DB::getDriverName() === 'pgsql') DB::statement("ALTER TABLE pickup_ratings ADD CONSTRAINT ck_pickup_ratings_no_self CHECK (rater_id != rated_user_id)");
         DB::statement("CREATE INDEX ix_pickup_ratings_match_id ON pickup_ratings (match_id)");
         DB::statement("CREATE INDEX ix_pickup_ratings_rated_user ON pickup_ratings (rated_user_id)");
     }

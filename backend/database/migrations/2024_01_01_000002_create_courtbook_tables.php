@@ -56,7 +56,13 @@ return new class extends Migration {
             $table->foreign('user_id')->references('id')->on('users')->onDelete('restrict');
         });
         // Double-booking guard: unique index on (court_id, booking_date, time_slot) for active bookings
-        DB::statement("CREATE UNIQUE INDEX uq_bookings_court_date_slot ON bookings (court_id, booking_date, time_slot) WHERE status IN ('confirmed','completed')");
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("CREATE UNIQUE INDEX uq_bookings_court_date_slot ON bookings (court_id, booking_date, time_slot) WHERE status IN ('confirmed','completed')");
+        } else {
+            // MySQL khong co partial index: cot generated = NULL khi booking khong con hieu luc
+            DB::statement("ALTER TABLE bookings ADD COLUMN active_slot TINYINT AS (CASE WHEN status IN ('confirmed','completed') THEN 1 ELSE NULL END) VIRTUAL");
+            DB::statement("CREATE UNIQUE INDEX uq_bookings_court_date_slot ON bookings (court_id, booking_date, time_slot, active_slot)");
+        }
         DB::statement("ALTER TABLE bookings ADD CONSTRAINT ck_bookings_status CHECK (status IN ('confirmed','cancelled','completed','pending'))");
         DB::statement("CREATE INDEX ix_bookings_court_id ON bookings (court_id)");
         DB::statement("CREATE INDEX ix_bookings_user_id ON bookings (user_id)");

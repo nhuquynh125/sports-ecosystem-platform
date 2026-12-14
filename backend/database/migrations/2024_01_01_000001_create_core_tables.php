@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 return new class extends Migration {
     public function up(): void {
         // Enable PostgreSQL extensions
-        DB::statement('CREATE EXTENSION IF NOT EXISTS citext');
-        DB::statement('CREATE EXTENSION IF NOT EXISTS btree_gist');
+        if (DB::getDriverName() === 'pgsql') DB::statement('CREATE EXTENSION IF NOT EXISTS citext');
+        if (DB::getDriverName() === 'pgsql') DB::statement('CREATE EXTENSION IF NOT EXISTS btree_gist');
 
         // roles
         Schema::create('roles', function (Blueprint $table) {
