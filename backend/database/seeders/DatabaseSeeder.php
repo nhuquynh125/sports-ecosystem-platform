@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\SeedsSportIQ;
 use Faker\Factory as FakerFactory;
 use Faker\Generator;
 use Illuminate\Database\Seeder;
@@ -12,13 +13,16 @@ use Illuminate\Support\Str;
 
 /**
  * SportHub demo data: 5 sports, 300 users across the 5 roles, profiles + availability,
- * venues / courts / bookings, teams, tournaments (+ fixtures) and pickup matches with chat.
+ * venues / courts / bookings, teams, tournaments (+ fixtures), pickup matches with chat,
+ * and SportIQ workouts / goals / performance_metrics (see Concerns/SeedsSportIQ).
  *
  * Deterministic: the same Faker seed gives the same data on every `migrate:fresh --seed`.
  * Uses the query builder only (no Eloquent models), so it is independent of model fillables.
  */
 class DatabaseSeeder extends Seeder
 {
+    use SeedsSportIQ;
+
     private const PASSWORD = 'Password123!';
     private const SEED = 20260613;
 
@@ -169,6 +173,7 @@ class DatabaseSeeder extends Seeder
             $this->seedTournaments();
             $this->seedPickupMatches();
             $this->seedNotifications();
+            $this->seedSportIQ();
         });
 
         $this->command?->info('SportHub seed complete: ' . json_encode($this->counts));

@@ -108,4 +108,16 @@ Route::middleware('auth.jwt')->group(function () {
 
     // AI Smart Match
     Route::post('/ai/smart-match', [\App\Http\Controllers\AI\SmartMatchController::class, 'recommend']);
+
+    // SportIQ
+    Route::prefix('sportiq')->group(function () {
+        Route::get('/summary',          [\App\Http\Controllers\SportIQ\SummaryController::class, 'show']);
+        Route::get('/workouts',         [\App\Http\Controllers\SportIQ\WorkoutController::class, 'index']);
+        Route::post('/workouts',        [\App\Http\Controllers\SportIQ\WorkoutController::class, 'store']);
+        Route::delete('/workouts/{id}', [\App\Http\Controllers\SportIQ\WorkoutController::class, 'destroy']);
+        Route::get('/goals',            [\App\Http\Controllers\SportIQ\GoalController::class, 'index']);
+        Route::post('/goals',           [\App\Http\Controllers\SportIQ\GoalController::class, 'store']);
+        Route::patch('/goals/{id}',     [\App\Http\Controllers\SportIQ\GoalController::class, 'update']);
+        Route::delete('/goals/{id}',    [\App\Http\Controllers\SportIQ\GoalController::class, 'destroy']);
+    });
 });
