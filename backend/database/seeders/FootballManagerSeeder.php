@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Models\Fm\Club;
-use App\Models\Fm\ClubPlayer;
+use App\Models\Club;
+use App\Models\ClubPlayer;
 use App\Models\User;
-use App\Support\Fm\Formations;
-use App\Support\Fm\RatingGenerator;
+use App\Support\Formations;
+use App\Support\RatingGenerator;
 use Illuminate\Database\Seeder;
 
 class FootballManagerSeeder extends Seeder
@@ -21,6 +21,7 @@ class FootballManagerSeeder extends Seeder
     ];
 
     private const LAST = ['Nguyen', 'Tran', 'Le', 'Pham', 'Hoang', 'Vu', 'Dang', 'Bui', 'Do', 'Ngo', 'Duong', 'Ly'];
+
     private const FIRST = [
         'Minh', 'Quang', 'Hung', 'Tuan', 'Nam', 'Long', 'Khoa', 'Dat', 'Phuc',
         'Bao', 'Huy', 'Thanh', 'Kien', 'Son', 'Trung', 'Vinh', 'Duc', 'Tai',
@@ -49,12 +50,13 @@ class FootballManagerSeeder extends Seeder
 
             if ($club->players()->exists()) {
                 $n += count(self::SQUAD);
+
                 continue; // already seeded: keep re-runs idempotent
             }
 
             $numbers = [1, 13, 4, 5, 15, 3, 2, 6, 8, 10, 7, 9, 11, 17, 14, 16, 19, 18];
             foreach (self::SQUAD as $i => $position) {
-                $playerName = self::FIRST[($n * 5 + intdiv($n, 12)) % 18] . ' ' . self::LAST[$n % 12];
+                $playerName = self::FIRST[($n * 5 + intdiv($n, 12)) % 18].' '.self::LAST[$n % 12];
                 ClubPlayer::create([
                     'club_id' => $club->id,
                     'name' => $playerName,

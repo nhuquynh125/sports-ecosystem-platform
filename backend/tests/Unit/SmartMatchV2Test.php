@@ -2,7 +2,7 @@
 
 namespace Tests\Unit;
 
-use App\Services\AI\SmartMatchService;
+use App\Services\SmartMatchService;
 use Tests\TestCase;
 
 class SmartMatchV2Test extends TestCase
@@ -19,7 +19,7 @@ class SmartMatchV2Test extends TestCase
 
     public function test_offline_evaluation_returns_precision_recall_ndcg_and_v2_improves_over_v1(): void
     {
-        $service = new SmartMatchService();
+        $service = new SmartMatchService;
         $result = $service->evaluate(3);
 
         $this->assertSame(3, $result['k']);

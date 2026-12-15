@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { AssistantCoachPanel } from '@/components/AssistantCoachPanel';
+import { MatchSimulatorPanel } from '@/components/MatchSimulatorPanel';
 import {
   FORMATIONS,
   FORMATION_NAMES,
@@ -17,7 +19,7 @@ import {
   type PlayerInput,
   type Position,
   type Slots,
-} from '../lib/fm';
+} from '@/lib/fm';
 
 // ---------------------------------------------------------------------------------------
 // Small presentational helpers
@@ -57,7 +59,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">{title}</h3>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded px-2 py-1 text-xl leading-none hover:bg-slate-100 dark:hover:bg-slate-800">
-            ×
+            Ã—
           </button>
         </div>
         {children}
@@ -207,6 +209,7 @@ export default function FootballManagerPage() {
     short_name: '',
     formation: '4-3-3',
   });
+  const [activeTab, setActiveTab] = useState<'tactics' | 'simulator'>('tactics');
 
   const canEdit = club?.is_owner ?? false;
   const players = useMemo(() => club?.players ?? [], [club]);
@@ -224,31 +227,6 @@ export default function FootballManagerPage() {
   }, [slots, byId]);
 
   // ---- data loading ----
-  const loadClub = useCallback(async (id: number) => {
-    setLoading(true);
-    setSelectedPlayer(null);
-    setSelectedSlot(null);
-    try {
-      const [detail, lus] = await Promise.all([fmApi.club(id), fmApi.lineups(id)]);
-      setClub(detail);
-      setLineups(lus);
-      const active = detail.active_lineup ?? lus.find((l) => l.is_active) ?? null;
-      if (active) {
-        setFormation(active.formation);
-        setSlots(slotsFromRecord(active.slots));
-        setLineupName(active.name);
-      } else {
-        setFormation(detail.formation);
-        setSlots(emptySlots());
-        setLineupName('Matchday XI');
-      }
-    } catch (e) {
-      fail(e);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   const loadClubs = useCallback(async (selectId?: number) => {
     try {
       const list = await fmApi.clubs();
@@ -263,12 +241,58 @@ export default function FootballManagerPage() {
   }, []);
 
   useEffect(() => {
-    void loadClubs();
-  }, [loadClubs]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await fmApi.clubs();
+        if (cancelled) return;
+        setClubs(list);
+        const next = list[0]?.id ?? null;
+        setClubId(next);
+        if (next === null) setLoading(false);
+      } catch (e) {
+        if (!cancelled) {
+          fail(e);
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-    if (clubId !== null) void loadClub(clubId);
-  }, [clubId, loadClub]);
+    if (clubId === null) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [detail, lus] = await Promise.all([fmApi.club(clubId), fmApi.lineups(clubId)]);
+        if (cancelled) return;
+        setClub(detail);
+        setLineups(lus);
+        setSelectedPlayer(null);
+        setSelectedSlot(null);
+        const active = detail.active_lineup ?? lus.find((l) => l.is_active) ?? null;
+        if (active) {
+          setFormation(active.formation);
+          setSlots(slotsFromRecord(active.slots));
+          setLineupName(active.name);
+        } else {
+          setFormation(detail.formation);
+          setSlots(emptySlots());
+          setLineupName('Matchday XI');
+        }
+      } catch (e) {
+        if (!cancelled) fail(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clubId]);
 
   // ---- lineup editing ----
   const assign = (slotIdx: number, playerId: number) => {
@@ -451,13 +475,18 @@ export default function FootballManagerPage() {
             <select
               className={inputCls}
               value={clubId ?? ''}
-              onChange={(e) => setClubId(Number(e.target.value))}
+              onChange={(e) => {
+                setLoading(true);
+                setSelectedPlayer(null);
+                setSelectedSlot(null);
+                setClubId(Number(e.target.value));
+              }}
               disabled={clubs.length === 0}
             >
               {clubs.length === 0 && <option value="">No clubs yet</option>}
               {clubs.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.short_name}){c.is_owner ? '' : ' · view only'}
+                  {c.name} ({c.short_name}){c.is_owner ? '' : ' Â· view only'}
                 </option>
               ))}
             </select>
@@ -468,6 +497,35 @@ export default function FootballManagerPage() {
         </div>
       </header>
 
+      <div role="tablist" aria-label="Football Manager sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'tactics'}
+          onClick={() => setActiveTab('tactics')}
+          className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+            activeTab === 'tactics'
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          Squad &amp; Assistant Coach
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'simulator'}
+          onClick={() => setActiveTab('simulator')}
+          className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+            activeTab === 'simulator'
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          Match Simulator
+        </button>
+      </div>
+
       {message && (
         <div
           role="status"
@@ -477,18 +535,22 @@ export default function FootballManagerPage() {
         >
           <span>{message.text}</span>
           <button type="button" aria-label="Dismiss" className="ml-3" onClick={() => setMessage(null)}>
-            ×
+            Ã—
           </button>
         </div>
       )}
 
-      {loading && <p className="text-sm text-slate-500">Loading…</p>}
+      {loading && <p className="text-sm text-slate-500">Loadingâ€¦</p>}
 
-      {!loading && !club && (
+      {!loading && !club && activeTab === 'tactics' && (
         <div className="rounded-xl border border-dashed p-8 text-center text-slate-500">Create a club to get started.</div>
       )}
 
-      {club && (
+      {!loading && activeTab === 'simulator' && (
+        <MatchSimulatorPanel clubs={clubs} defaultHomeClubId={clubId} />
+      )}
+
+      {club && activeTab === 'tactics' && (
         <>
           {!canEdit && (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -521,7 +583,7 @@ export default function FootballManagerPage() {
                   Clear
                 </button>
                 <span className="ml-auto text-sm text-slate-500">
-                  Starting XI: {slots.filter(Boolean).length}/11{lineupOvr !== null && <> · Team OVR <strong>{lineupOvr}</strong></>}
+                  Starting XI: {slots.filter(Boolean).length}/11{lineupOvr !== null && <> Â· Team OVR <strong>{lineupOvr}</strong></>}
                 </span>
               </div>
 
@@ -571,7 +633,7 @@ export default function FootballManagerPage() {
                               {p.overall_rating}
                             </span>
                             <span className="w-full truncate font-semibold text-white">{p.name.split(' ').slice(-1)[0]}</span>
-                            <span className="text-white/80">{p.position}{mismatch ? ` → ${def.role}` : ''}</span>
+                            <span className="text-white/80">{p.position}{mismatch ? ` â†’ ${def.role}` : ''}</span>
                           </>
                         ) : (
                           <>
@@ -587,7 +649,7 @@ export default function FootballManagerPage() {
                           className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-xs text-white"
                           aria-label={`Remove ${p.name} from pitch`}
                         >
-                          ×
+                          Ã—
                         </button>
                       )}
                     </div>
@@ -606,17 +668,17 @@ export default function FootballManagerPage() {
                   <input className={inputCls} value={lineupName} disabled={!canEdit} onChange={(e) => setLineupName(e.target.value)} />
                 </label>
                 <button type="button" className={btnCls} disabled={!canEdit || saving} onClick={saveLineup}>
-                  {saving ? 'Saving…' : 'Save lineup'}
+                  {saving ? 'Savingâ€¦' : 'Save lineup'}
                 </button>
                 <label className="min-w-[10rem] flex-1 text-sm">
                   Load saved
                   <select className={inputCls} value="" onChange={(e) => loadSavedLineup(Number(e.target.value))}>
                     <option value="" disabled>
-                      {lineups.length ? 'Choose a lineup…' : 'No saved lineups'}
+                      {lineups.length ? 'Choose a lineupâ€¦' : 'No saved lineups'}
                     </option>
                     {lineups.map((l) => (
                       <option key={l.id} value={l.id}>
-                        {l.name} · {l.formation}{l.is_active ? ' (active)' : ''}
+                        {l.name} Â· {l.formation}{l.is_active ? ' (active)' : ''}
                       </option>
                     ))}
                   </select>
@@ -644,11 +706,25 @@ export default function FootballManagerPage() {
             </aside>
           </section>
 
+          {/* ===== Assistant Coach AI Panel ===== */}
+          <AssistantCoachPanel
+            clubId={club.id}
+            formation={formation}
+            slots={slots}
+            canEdit={canEdit}
+            onApplyFormation={(next) => {
+              if (!canEdit) return;
+              setFormation(next);
+              if (players.length > 0) setSlots(autoFill(players, next));
+              ok(`Applied ${next} counter-formation.`);
+            }}
+          />
+
           {/* ===== Squad roster ===== */}
           <section className="rounded-xl border border-slate-200 dark:border-slate-700">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3 dark:border-slate-700">
               <h2 className="font-semibold">
-                Squad — {club.name} <span className="text-sm font-normal text-slate-500">({players.length} players)</span>
+                Squad â€” {club.name} <span className="text-sm font-normal text-slate-500">({players.length} players)</span>
               </h2>
               {canEdit && (
                 <div className="flex gap-2">
@@ -736,7 +812,7 @@ export default function FootballManagerPage() {
                   <span className="ml-2 text-sm text-slate-500">{t.members_count} members</span>
                 </span>
                 <button type="button" className={btnCls} disabled={importing !== null} onClick={() => doImport(t)}>
-                  {importing === t.id ? 'Importing…' : 'Import'}
+                  {importing === t.id ? 'Importingâ€¦' : 'Import'}
                 </button>
               </li>
             ))}
@@ -754,7 +830,7 @@ export default function FootballManagerPage() {
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm">
-                Short name (2–5)
+                Short name (2â€“5)
                 <input
                   className={inputCls}
                   maxLength={5}

@@ -1,6 +1,6 @@
 import { Compass } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { EmptyState } from '@/components/shared/EmptyState'
+import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 
 export function NotFoundPage() {
@@ -8,7 +8,7 @@ export function NotFoundPage() {
     <div className="mx-auto max-w-lg py-24">
       <EmptyState
         icon={Compass}
-        title="404 · Page not found"
+        title="404 Â· Page not found"
         description="The page you're looking for doesn't exist or has moved."
         action={
           <Button asChild>

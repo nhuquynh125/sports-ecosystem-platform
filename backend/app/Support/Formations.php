@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Support\Fm;
+namespace App\Support;
 
+use App\Models\ClubPlayer;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,7 +17,26 @@ class Formations
         '4-3-3' => ['GK', 'LB', 'CB', 'CB', 'RB', 'CM', 'CDM', 'CM', 'LW', 'ST', 'RW'],
         '4-4-2' => ['GK', 'LB', 'CB', 'CB', 'RB', 'LW', 'CM', 'CM', 'RW', 'ST', 'ST'],
         '3-5-2' => ['GK', 'CB', 'CB', 'CB', 'LB', 'CM', 'CDM', 'CM', 'RB', 'ST', 'ST'],
+        '4-2-3-1' => ['GK', 'LB', 'CB', 'CB', 'RB', 'CDM', 'CDM', 'LW', 'CAM', 'RW', 'ST'],
     ];
+
+    public const LINE_MAP = [
+        'GK' => 'goalkeeper',
+        'CB' => 'defense',
+        'LB' => 'defense',
+        'RB' => 'defense',
+        'CDM' => 'midfield',
+        'CM' => 'midfield',
+        'CAM' => 'midfield',
+        'LW' => 'attack',
+        'RW' => 'attack',
+        'ST' => 'attack',
+    ];
+
+    public static function lineFor(string $position): string
+    {
+        return self::LINE_MAP[$position] ?? 'midfield';
+    }
 
     public static function names(): array
     {
@@ -27,7 +47,7 @@ class Formations
      * Greedy best-XI: for each slot take the highest-rated unused player with the
      * matching position, falling back to the highest-rated unused player.
      *
-     * @param  Collection<int, \App\Models\Fm\ClubPlayer>  $players
+     * @param  Collection<int, ClubPlayer>  $players
      * @return array<string, int|null> slot index => club_player_id
      */
     public static function autoFill(Collection $players, string $formation): array

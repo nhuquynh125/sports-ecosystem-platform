@@ -1,9 +1,9 @@
-import { ArrowRight, CalendarClock, ShieldCheck, UserCircle } from 'lucide-react'
+import { ArrowRight, BarChart3, CalendarClock, ShieldCheck, UserCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMyProfiles } from '@/api/profiles'
-import { PageHeader } from '@/components/shared/PageHeader'
-import { RoleBadge } from '@/components/shared/RoleBadge'
+import { PageHeader } from '@/components/PageHeader'
+import { RoleBadge } from '@/components/RoleBadge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/use-auth'
 
@@ -62,6 +62,9 @@ export function DashboardPage() {
         )}
         {isPlayer && (
           <ActionCard to="/profile?tab=availability" icon={CalendarClock} title="Weekly availability" description="Tell others when you're free to play." />
+        )}
+        {hasRole('admin') && (
+          <ActionCard to="/admin/analytics" icon={BarChart3} title="Platform analytics" description="View bookings, matches, tournaments, and module adoption." />
         )}
         {hasRole('admin') && (
           <ActionCard to="/admin/users" icon={ShieldCheck} title="Manage users" description="Search, lock or unlock accounts and edit roles." />

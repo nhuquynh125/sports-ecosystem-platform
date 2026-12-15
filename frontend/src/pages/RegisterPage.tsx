@@ -5,9 +5,9 @@ import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { authApi } from '@/api/auth'
-import { AuthLayout } from '@/components/shared/AuthLayout'
-import { Field } from '@/components/shared/Field'
-import { FormAlert } from '@/components/shared/FormAlert'
+import { AuthLayout } from '@/components/AuthLayout'
+import { Field } from '@/components/Field'
+import { FormAlert } from '@/components/FormAlert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -91,7 +91,7 @@ export function RegisterPage() {
           <Field label="Username" htmlFor="username" error={errors.username?.message} required>
             <Input {...register('username')} {...fieldA11y('username', errors.username?.message)} autoComplete="username" />
           </Field>
-          <Field label="I am a…" htmlFor="role" error={errors.role?.message} hint={ROLE_DESCRIPTIONS[role]}>
+          <Field label="I am aâ€¦" htmlFor="role" error={errors.role?.message} hint={ROLE_DESCRIPTIONS[role]}>
             <Select {...register('role')} {...fieldA11y('role', errors.role?.message, ROLE_DESCRIPTIONS[role])}>
               {SELF_ASSIGNABLE_ROLES.map((value) => (
                 <option key={value} value={value}>

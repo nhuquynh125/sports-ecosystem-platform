@@ -2,8 +2,8 @@
 
 export const POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'] as const;
 export type Position = (typeof POSITIONS)[number];
-export type FormationName = '4-3-3' | '4-4-2' | '3-5-2';
-export const FORMATION_NAMES: FormationName[] = ['4-3-3', '4-4-2', '3-5-2'];
+export type FormationName = '4-3-3' | '4-4-2' | '3-5-2' | '4-2-3-1';
+export const FORMATION_NAMES: FormationName[] = ['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'];
 
 export interface ClubSummary {
   id: number;
@@ -79,6 +79,13 @@ export const FORMATIONS: Record<FormationName, PitchSlot[]> = {
     { role: 'LB', x: 9, y: 47 }, { role: 'CM', x: 30, y: 48 }, { role: 'CDM', x: 50, y: 58 }, { role: 'CM', x: 70, y: 48 }, { role: 'RB', x: 91, y: 47 },
     { role: 'ST', x: 38, y: 17 }, { role: 'ST', x: 62, y: 17 },
   ],
+  '4-2-3-1': [
+    { role: 'GK', x: 50, y: 89 },
+    { role: 'LB', x: 14, y: 71 }, { role: 'CB', x: 38, y: 75 }, { role: 'CB', x: 62, y: 75 }, { role: 'RB', x: 86, y: 71 },
+    { role: 'CDM', x: 36, y: 56 }, { role: 'CDM', x: 64, y: 56 },
+    { role: 'LW', x: 16, y: 34 }, { role: 'CAM', x: 50, y: 35 }, { role: 'RW', x: 84, y: 34 },
+    { role: 'ST', x: 50, y: 15 },
+  ],
 };
 
 export type Slots = (number | null)[]; // always length 11
@@ -110,9 +117,8 @@ export function autoFill(players: ClubPlayer[], formation: FormationName): Slots
 }
 
 // ---- API client -----------------------------------------------------------------------
-// Adapt TOKEN_KEY / BASE if the rest of the app authenticates differently.
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1';
-const TOKEN_KEY = 'token';
+const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
+const TOKEN_KEY = 'sports.access_token';
 
 export class ApiError extends Error {
   status: number;
@@ -143,6 +149,155 @@ export type PlayerInput = Pick<
   'name' | 'jersey_number' | 'position' | 'pace' | 'shooting' | 'passing' | 'defending' | 'physical'
 >;
 
+export type LineKey = 'attack' | 'midfield' | 'defense' | 'goalkeeper';
+
+export interface LineRating {
+  code: 'ATK' | 'MID' | 'DEF' | 'GK';
+  label: string;
+  average: number;
+  raw_average: number;
+  players_count: number;
+  expected_slots: number;
+}
+
+export interface WeakPosition {
+  slot_index: number;
+  slot_role: Position;
+  line: LineKey;
+  severity: 'critical' | 'warning';
+  reasons: string[];
+  player: {
+    id: number;
+    name: string;
+    jersey_number: number;
+    position: Position;
+    overall_rating: number;
+    effective_rating: number;
+  } | null;
+}
+
+export interface BenchWarning {
+  position: Position;
+  line: LineKey;
+  in_formation: boolean;
+  bench_count: number;
+  message: string;
+}
+
+export interface CounterFormationRecommendation {
+  opponent_formation: FormationName;
+  recommended_formation: FormationName;
+  alternative_formation: FormationName;
+  squad_fit_score: number;
+  alternative_fit_score: number;
+  key_tactics: string[];
+  explanation: string;
+  source: 'llm' | 'tactical_matrix';
+}
+
+export interface ClubAnalysis {
+  club_id: number;
+  club_name: string;
+  formation: FormationName;
+  tactical_style: string;
+  lineup_source: 'custom' | 'active' | 'auto_xi';
+  overall_rating: number;
+  starters_count: number;
+  line_ratings: Record<LineKey, LineRating>;
+  weak_positions: WeakPosition[];
+  bench_gaps: {
+    bench_total: number;
+    missing_positions: Position[];
+    required_missing_positions: Position[];
+    by_position: Record<Position, number>;
+    by_line: Record<LineKey, number>;
+    warnings: BenchWarning[];
+  };
+  counter_formation: CounterFormationRecommendation;
+  summary: string;
+}
+
+export interface CoachAskResponse {
+  club_id: number;
+  question: string;
+  answer: string;
+  language: 'vi' | 'en';
+  source: 'llm' | 'rule_engine';
+  highlights: string[];
+  analysis_snapshot: {
+    formation: FormationName;
+    overall_rating: number;
+    line_ratings: Record<LineKey, LineRating>;
+    weak_count: number;
+    missing_bench_count: number;
+  };
+}
+
+export interface MatchEvent {
+  minute: number;
+  team: 'home' | 'away';
+  club_name: string;
+  type: 'goal' | 'save' | 'yellow_card';
+  player: string;
+  assist: string | null;
+  description: string;
+}
+
+export interface SimulationResult {
+  home_club: {
+    id: number;
+    name: string;
+    short_name: string;
+    formation: FormationName;
+    tactical_style: string;
+    overall_rating: number;
+    line_ratings: Record<LineKey, LineRating>;
+  };
+  away_club: {
+    id: number;
+    name: string;
+    short_name: string;
+    formation: FormationName;
+    tactical_style: string;
+    overall_rating: number;
+    line_ratings: Record<LineKey, LineRating>;
+  };
+  expected_goals: {
+    home: number;
+    away: number;
+  };
+  probabilities: {
+    iterations: number;
+    home_win: number;
+    draw: number;
+    away_win: number;
+    home_wins_count: number;
+    draws_count: number;
+    away_wins_count: number;
+    most_likely_score: {
+      home: number;
+      away: number;
+      probability: number;
+    };
+    avg_goals: {
+      home: number;
+      away: number;
+    };
+  };
+  simulated_match: {
+    home_goals: number;
+    away_goals: number;
+    winner: 'home' | 'draw' | 'away';
+    stats: {
+      possession: { home: number; away: number };
+      shots: { home: number; away: number };
+      shots_on_target: { home: number; away: number };
+      expected_goals: { home: number; away: number };
+    };
+    events: MatchEvent[];
+  };
+}
+
 export const fmApi = {
   clubs: () => request<ClubSummary[]>('GET', '/fm/clubs'),
   club: (id: number) => request<ClubDetail>('GET', `/fm/clubs/${id}`),
@@ -157,4 +312,14 @@ export const fmApi = {
   lineups: (clubId: number) => request<Lineup[]>('GET', `/fm/clubs/${clubId}/lineups`),
   saveLineup: (clubId: number, b: { name: string; formation: FormationName; slots: Record<string, number | null> }) =>
     request<Lineup>('POST', `/fm/clubs/${clubId}/lineups`, { ...b, is_active: true }),
+  analyzeClub: (
+    clubId: number,
+    b?: { opponent_formation?: FormationName; formation?: FormationName; slots?: Record<string, number | null> },
+  ) => request<ClubAnalysis>('POST', `/fm/clubs/${clubId}/analyze`, b ?? {}),
+  askCoach: (
+    clubId: number,
+    b: { question: string; opponent_formation?: FormationName; formation?: FormationName; slots?: Record<string, number | null> },
+  ) => request<CoachAskResponse>('POST', `/fm/clubs/${clubId}/ask`, b),
+  simulateMatch: (b: { home_club_id: number; away_club_id: number; iterations?: number }) =>
+    request<SimulationResult>('POST', '/fm/simulate', b),
 };

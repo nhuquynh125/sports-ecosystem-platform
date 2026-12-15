@@ -10,7 +10,7 @@ use App\Models\Sport;
 use App\Models\SportReferenceProfile;
 use App\Models\User;
 use App\Models\Watchlist;
-use App\Services\AI\SportScoutService;
+use App\Services\SportScoutService;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +25,9 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     private const ATHLETE_COUNT = 44;
+
     private const EXEMPLARS_PER_SPORT = 14;
+
     private const PASSWORD = 'Password123!';
 
     /** [mean, std_dev] of a competitive amateur athlete in each sport. */
@@ -78,10 +80,13 @@ class DatabaseSeeder extends Seeder
     ];
 
     private const LOWER_IS_BETTER = ['sprint_100m_sec', 'run_5km_min', 'agility_sec'];
+
     private const PERFORMANCE = ['sprint_100m_sec', 'run_5km_min', 'vertical_jump_cm', 'agility_sec', 'endurance_level'];
 
     private const LAST_NAMES = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi', 'Đỗ'];
+
     private const MIDDLE_NAMES = ['Văn', 'Hữu', 'Minh', 'Quốc', 'Thanh', 'Đức', 'Ngọc', 'Thị', 'Hoài', 'Anh'];
+
     private const FIRST_NAMES = ['Anh', 'Bình', 'Cường', 'Dũng', 'Hải', 'Hiếu', 'Khoa', 'Long', 'Nam', 'Phúc', 'Quân', 'Sơn', 'Tâm', 'Thắng', 'Trang', 'Vy', 'Linh', 'Mai', 'Hà', 'Lan'];
 
     public function run(): void
@@ -97,6 +102,9 @@ class DatabaseSeeder extends Seeder
             $this->seedReports($profiles);
             $this->seedWatchlist($coach, $profiles);
         });
+
+        $this->call(FootballManagerSeeder::class);
+        $this->call(EcosystemDemoSeeder::class);
     }
 
     /** @return array<string,Sport> keyed by slug */
@@ -109,6 +117,7 @@ class DatabaseSeeder extends Seeder
                 ['name' => $def['name'], 'description' => $def['description'], 'is_active' => true],
             );
         }
+
         return $out;
     }
 
@@ -146,11 +155,11 @@ class DatabaseSeeder extends Seeder
     {
         $hash = Hash::make(self::PASSWORD);
         $accounts = [
-            ['admin@example.com', 'admin', 'Quản Trị Viên', 'admin'],
-            ['coach@example.com', 'coach', 'Huấn Luyện Viên Minh', 'coach'],
-            ['player@example.com', 'player', 'Người Chơi Nam', 'player'],
-            ['organizer@example.com', 'organizer', 'Ban Tổ Chức', 'organizer'],
-            ['owner@example.com', 'owner', 'Chủ Sân', 'venue_owner'],
+            ['admin@sporthub.local', 'admin', 'Quản Trị Viên', 'admin'],
+            ['coach@sporthub.local', 'coach', 'Huấn Luyện Viên Minh', 'coach'],
+            ['player@sporthub.local', 'player', 'Người Chơi Nam', 'player'],
+            ['organizer@sporthub.local', 'organizer', 'Ban Tổ Chức', 'organizer'],
+            ['owner@sporthub.local', 'owner', 'Chủ Sân', 'venue_owner'],
         ];
         $coach = null;
         foreach ($accounts as [$email, $username, $name, $role]) {
@@ -159,6 +168,7 @@ class DatabaseSeeder extends Seeder
                 $coach = $user;
             }
         }
+
         return $coach;
     }
 
@@ -184,9 +194,9 @@ class DatabaseSeeder extends Seeder
                 $metrics[$metric] = $this->clamp($metric, $mean + $z * $std, true);
             }
 
-            $name = self::LAST_NAMES[mt_rand(0, count(self::LAST_NAMES) - 1)] . ' '
-                . self::MIDDLE_NAMES[mt_rand(0, count(self::MIDDLE_NAMES) - 1)] . ' '
-                . self::FIRST_NAMES[mt_rand(0, count(self::FIRST_NAMES) - 1)];
+            $name = self::LAST_NAMES[mt_rand(0, count(self::LAST_NAMES) - 1)].' '
+                .self::MIDDLE_NAMES[mt_rand(0, count(self::MIDDLE_NAMES) - 1)].' '
+                .self::FIRST_NAMES[mt_rand(0, count(self::FIRST_NAMES) - 1)];
             $age = mt_rand(16, 34);
             $gender = mt_rand(0, 99) < 55 ? 'male' : 'female';
 
@@ -201,7 +211,7 @@ class DatabaseSeeder extends Seeder
     {
         $scout = app(SportScoutService::class); // resolved after the reference data exists
         foreach ($profiles as $profile) {
-            if (!ScoutingReport::where('athlete_profile_id', $profile->id)->exists()) {
+            if (! ScoutingReport::where('athlete_profile_id', $profile->id)->exists()) {
                 $scout->evaluateAndStore($profile);
             }
         }
@@ -229,6 +239,7 @@ class DatabaseSeeder extends Seeder
         if ($roleId) {
             $user->roles()->syncWithoutDetaching([$roleId => ['assigned_at' => now()]]);
         }
+
         return $user;
     }
 
@@ -237,6 +248,7 @@ class DatabaseSeeder extends Seeder
     {
         $u1 = (mt_rand() + 1) / (mt_getrandmax() + 2);
         $u2 = mt_rand() / (mt_getrandmax() + 1);
+
         return $mean + $std * sqrt(-2 * log($u1)) * cos(2 * M_PI * $u2);
     }
 

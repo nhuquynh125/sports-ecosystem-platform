@@ -1,9 +1,11 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class PerformanceMetric extends Model {
+class PerformanceMetric extends Model
+{
     /** Table only has updated_at. */
     public const CREATED_AT = null;
 
@@ -13,15 +15,22 @@ class PerformanceMetric extends Model {
     ];
 
     protected $casts = [
-        'matches_played'      => 'integer',
-        'wins'                => 'integer',
-        'goals_or_points'     => 'integer',
+        'matches_played' => 'integer',
+        'wins' => 'integer',
+        'goals_or_points' => 'integer',
         'avg_pace_min_per_km' => 'float',
-        'weekly_distance_km'  => 'float',
-        'elo_rating'          => 'integer',
-        'updated_at'          => 'datetime',
+        'weekly_distance_km' => 'float',
+        'elo_rating' => 'integer',
+        'updated_at' => 'datetime',
     ];
 
-    public function user() { return $this->belongsTo(User::class); }
-    public function sport() { return $this->belongsTo(Sport::class); }
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function sport()
+    {
+        return $this->belongsTo(Sport::class);
+    }
 }

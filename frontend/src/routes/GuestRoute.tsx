@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from 'react-router-dom'
-import { FullPageSpinner } from '@/components/shared/Spinner'
+import { FullPageSpinner } from '@/components/Spinner'
 import { useAuth } from '@/hooks/use-auth'
 
 /** Login / register: signed-in users are sent to the dashboard instead. */

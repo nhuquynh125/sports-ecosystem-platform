@@ -38,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tokenStorage.set(result.access_token)
       queryClient.setQueryData(meQueryKey, result.user)
       setToken(result.access_token)
+      void queryClient.invalidateQueries({ queryKey: meQueryKey })
       return result.user
     },
     [queryClient],

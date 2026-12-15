@@ -26,6 +26,7 @@ class TrainingPlanAndSmartMatchTest extends TestCase
             $app['config']->set('database.default', 'mysql');
             $app['config']->set('database.connections.mysql.database', 'sports_ecosystem');
         }
+
         return $app;
     }
 
@@ -46,19 +47,19 @@ class TrainingPlanAndSmartMatchTest extends TestCase
             ['name' => 'Running', 'is_active' => true],
         );
         $user = User::create([
-            'email'         => "runner_{$suffix}@example.com",
-            'username'      => "runner_{$suffix}",
+            'email' => "runner_{$suffix}@example.com",
+            'username' => "runner_{$suffix}",
             'password_hash' => Hash::make('Password123!'),
-            'full_name'     => 'Runner One',
-            'is_active'     => true,
+            'full_name' => 'Runner One',
+            'is_active' => true,
         ]);
         $token = JWTAuth::fromUser($user);
 
         $genRes = $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/v1/sportiq/training-plans/generate', [
-                'sport_id'         => $sport->id,
+                'sport_id' => $sport->id,
                 'goal_description' => '5km 35 phút → 28 phút',
-                'total_weeks'      => 4,
+                'total_weeks' => 4,
             ]);
 
         $genRes->assertCreated()
@@ -104,11 +105,11 @@ class TrainingPlanAndSmartMatchTest extends TestCase
 
         // Another user cannot toggle someone else's plan detail
         $other = User::create([
-            'email'         => "other_{$suffix}@example.com",
-            'username'      => "other_{$suffix}",
+            'email' => "other_{$suffix}@example.com",
+            'username' => "other_{$suffix}",
             'password_hash' => Hash::make('Password123!'),
-            'full_name'     => 'Other User',
-            'is_active'     => true,
+            'full_name' => 'Other User',
+            'is_active' => true,
         ]);
         $otherToken = JWTAuth::fromUser($other);
         $this->withHeader('Authorization', "Bearer {$otherToken}")
@@ -125,70 +126,70 @@ class TrainingPlanAndSmartMatchTest extends TestCase
         );
 
         $host = User::create([
-            'email'         => "host_{$suffix}@example.com",
-            'username'      => "host_{$suffix}",
+            'email' => "host_{$suffix}@example.com",
+            'username' => "host_{$suffix}",
             'password_hash' => Hash::make('Password123!'),
-            'full_name'     => 'Match Host',
-            'is_active'     => true,
+            'full_name' => 'Match Host',
+            'is_active' => true,
         ]);
         $coPlayer = User::create([
-            'email'         => "buddy_{$suffix}@example.com",
-            'username'      => "buddy_{$suffix}",
+            'email' => "buddy_{$suffix}@example.com",
+            'username' => "buddy_{$suffix}",
             'password_hash' => Hash::make('Password123!'),
-            'full_name'     => 'Trusted Buddy',
-            'is_active'     => true,
+            'full_name' => 'Trusted Buddy',
+            'is_active' => true,
         ]);
         $stranger = User::create([
-            'email'         => "stranger_{$suffix}@example.com",
-            'username'      => "stranger_{$suffix}",
+            'email' => "stranger_{$suffix}@example.com",
+            'username' => "stranger_{$suffix}",
             'password_hash' => Hash::make('Password123!'),
-            'full_name'     => 'New Player',
-            'is_active'     => true,
+            'full_name' => 'New Player',
+            'is_active' => true,
         ]);
 
         foreach ([$coPlayer, $stranger] as $cand) {
             PlayerProfile::create([
-                'user_id'     => $cand->id,
-                'sport_id'    => $sport->id,
+                'user_id' => $cand->id,
+                'sport_id' => $sport->id,
                 'skill_level' => 'intermediate',
-                'city'        => 'Da Nang',
-                'is_visible'  => true,
+                'city' => 'Da Nang',
+                'is_visible' => true,
             ]);
         }
 
         // Past completed matches where host & buddy co-played and host rated buddy 5/5
         for ($i = 1; $i <= 3; $i++) {
             $past = PickupMatch::create([
-                'host_id'     => $host->id,
-                'sport_id'    => $sport->id,
-                'title'       => "Past Match {$i}",
-                'area'        => 'Da Nang',
-                'match_date'  => now()->subDays($i * 7)->toDateString(),
-                'time_slot'   => '18:00',
+                'host_id' => $host->id,
+                'sport_id' => $sport->id,
+                'title' => "Past Match {$i}",
+                'area' => 'Da Nang',
+                'match_date' => now()->subDays($i * 7)->toDateString(),
+                'time_slot' => '18:00',
                 'max_players' => 10,
                 'skill_level' => 'intermediate',
-                'status'      => 'completed',
+                'status' => 'completed',
             ]);
             MatchPlayer::create(['match_id' => $past->id, 'user_id' => $coPlayer->id, 'status' => 'joined', 'attended' => true]);
             PickupRating::create([
-                'match_id'          => $past->id,
-                'rater_id'          => $host->id,
-                'rated_user_id'     => $coPlayer->id,
-                'skill_score'       => 5,
+                'match_id' => $past->id,
+                'rater_id' => $host->id,
+                'rated_user_id' => $coPlayer->id,
+                'skill_score' => 5,
                 'punctuality_score' => 5,
             ]);
         }
 
         $targetMatch = PickupMatch::create([
-            'host_id'     => $host->id,
-            'sport_id'    => $sport->id,
-            'title'       => 'Friday Evening 7v7',
-            'area'        => 'Da Nang',
-            'match_date'  => now()->addDays(2)->toDateString(),
-            'time_slot'   => '18:00',
+            'host_id' => $host->id,
+            'sport_id' => $sport->id,
+            'title' => 'Friday Evening 7v7',
+            'area' => 'Da Nang',
+            'match_date' => now()->addDays(2)->toDateString(),
+            'time_slot' => '18:00',
             'max_players' => 14,
             'skill_level' => 'intermediate',
-            'status'      => 'open',
+            'status' => 'open',
         ]);
 
         $token = JWTAuth::fromUser($host);

@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
-import { FullPageSpinner } from '@/components/shared/Spinner'
+import { FullPageSpinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import type { Role } from '@/config/roles'
 import { useAuth } from '@/hooks/use-auth'

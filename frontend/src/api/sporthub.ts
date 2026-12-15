@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import type { SkillLevel } from '@/api/types'
+import { meQueryKey } from '@/context/auth-context'
 
 // ── tolerant JSON helpers (FastAPI and Laravel payload shapes both work) ─────
 type Json = Record<string, unknown>
@@ -36,6 +37,19 @@ export interface MatchParticipant {
   status: string
   attended: boolean
 }
+export interface LinkedBooking {
+  id: number
+  booking_code: string
+  booking_date: string
+  time_slot: string
+  status: string
+  court_id: number
+  court_name: string | null
+  venue_id: number | null
+  venue_name: string | null
+  venue_address: string | null
+  venue_city: string | null
+}
 export interface PickupMatch {
   id: number
   title: string | null
@@ -52,6 +66,8 @@ export interface PickupMatch {
   status: MatchStatus
   description: string | null
   chat_room_id: number | null
+  booking_id: number | null
+  booking: LinkedBooking | null
   /** null = backend did not include the roster in this payload */
   players: MatchParticipant[] | null
 }
@@ -72,6 +88,7 @@ export interface MatchCreatePayload {
   time_slot: string
   max_players: number
   description: string | null
+  booking_id?: number | null
 }
 
 export interface RatingPayload {
@@ -156,12 +173,33 @@ function toParticipant(raw: unknown): MatchParticipant {
   }
 }
 
+function toLinkedBooking(raw: unknown): LinkedBooking | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const r = rec(raw)
+  const id = num(r.id)
+  if (!id) return null
+  return {
+    id,
+    booking_code: str(r.booking_code) ?? `BK-${String(id).padStart(6, '0')}`,
+    booking_date: (str(r.booking_date) ?? '').slice(0, 10),
+    time_slot: (str(r.time_slot) ?? '').slice(0, 5),
+    status: str(r.status) ?? 'confirmed',
+    court_id: num(r.court_id),
+    court_name: str(r.court_name),
+    venue_id: r.venue_id == null ? null : num(r.venue_id),
+    venue_name: str(r.venue_name),
+    venue_address: str(r.venue_address),
+    venue_city: str(r.venue_city),
+  }
+}
+
 export function toMatch(raw: unknown): PickupMatch {
   const r = unwrapOne(raw)
   const host = r.host ? toPerson(r.host, num(r.host_id)) : null
   const players = Array.isArray(r.players)
     ? r.players.map(toParticipant).filter((p) => p.status === 'joined')
     : null
+  const booking = toLinkedBooking(r.booking)
   return {
     id: num(r.id),
     title: str(r.title),
@@ -178,6 +216,8 @@ export function toMatch(raw: unknown): PickupMatch {
     status: (str(r.status) ?? 'open') as MatchStatus,
     description: str(r.description),
     chat_room_id: r.chat_room_id == null ? null : num(r.chat_room_id),
+    booking_id: r.booking_id == null ? (booking?.id ?? null) : num(r.booking_id),
+    booking,
     players,
   }
 }
@@ -284,11 +324,28 @@ export function useLeaveMatch(id: number) {
   })
 }
 
+export function useUpdateMatch(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: Partial<MatchCreatePayload> & { status?: MatchStatus }) =>
+      api.put(`/matches/${id}`, payload).then((r) => toMatch(r.data)),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: matchKeys.all })
+      void qc.invalidateQueries({ queryKey: meQueryKey })
+    },
+  })
+}
+
 export function useRatePlayer(matchId: number) {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: RatingPayload) =>
       api.post(`/matches/${matchId}/ratings`, payload).then((r) => r.data),
     meta: { silent: true },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: matchKeys.all })
+      void qc.invalidateQueries({ queryKey: meQueryKey })
+    },
   })
 }
 

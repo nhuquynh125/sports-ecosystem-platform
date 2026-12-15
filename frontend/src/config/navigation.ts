@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   Building2,
   CalendarCheck2,
   CalendarDays,
@@ -8,6 +9,7 @@ import {
   ListChecks,
   Radar,
   Scale,
+  Shield,
   ShieldCheck,
   Swords,
   Trophy,
@@ -50,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
 	{ label: 'My matches', to: '/matches/me', icon: ListChecks },
       { label: 'SportIQ', to: '/sportiq', icon: Activity },
       { label: 'Training Plans', to: '/sportiq/plans', icon: CalendarCheck2 },
+      { label: 'Football Manager', to: '/fm', icon: Shield },
     ],
   },
   {
@@ -64,7 +67,10 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: 'Administration',
-    items: [{ label: 'Users', to: '/admin/users', icon: ShieldCheck, roles: ['admin'] }],
+    items: [
+      { label: 'Analytics', to: '/admin/analytics', icon: BarChart3, roles: ['admin'] },
+      { label: 'Users', to: '/admin/users', icon: ShieldCheck, roles: ['admin'] },
+    ],
   },
 ]
 

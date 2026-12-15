@@ -2,7 +2,7 @@
 
 **Project:** Sports Ecosystem & AI Platform
 **Course:** Đồ án Cơ sở 2 — Faculty of Computer Science
-**Document ID:** `01-SRS` | **Version:** 1.0 | **Status:** Draft for review
+**Document ID:** `01-SRS` | **Version:** 2.0 | **Status:** Aligned with implementation
 **Standard followed:** structure adapted from IEEE Std 830-1998 / ISO/IEC/IEEE 29148
 
 ---
@@ -40,17 +40,15 @@ profiles, notifications, chat):
 
 | Module | Scope summary |
 |--------|---------------|
-| **CourtBook** | Venues and courts are published by owners; players search availability and book time slots online with guaranteed no double-booking. |
-| **SportHub** | Player profiles per sport, weekly availability, team creation and membership, player search / matchmaking, real-time chat. |
-| **SportIQ** | Captures per-match player statistics, computes an Elo-style skill rating per sport, and presents dashboards and leaderboards. |
-| **SportArena** | Organizers create tournaments; teams register; organizers approve; groups and fixtures are generated; results update standings. |
-| **SportScout AI** | Machine-learning assistant that scores players from SportIQ data and recommends talent to coaches; coaches keep watchlists and reports. |
-| **Football Manager Lite** | Light management game: users run a virtual football club, set lineups and simulate fixtures; virtual players can be seeded from real SportIQ data. |
+| **CourtBook** | Venues and courts are published by owners; players search availability slots and book time slots online with guaranteed no double-booking (database unique partial index + row locking). |
+| **SportHub** | Player profiles per sport, weekly availability, team creation and membership, pickup matches (optionally linked to CourtBook bookings), player ratings, real-time/room chat, and **Smart Match v2** AI player recommendations. |
+| **SportIQ** | Tracks per-sport and overall `performance_metrics` (Elo, matches, wins, goals/points, weekly distance, average pace), logs `workouts`, evaluates `goals`, and generates AI progressive `training_plans` enforcing the `<= 10%` weekly volume progression rule. |
+| **SportArena** | Organizers create tournaments; teams register; organizers approve/reject; groups and circle-method fixtures are generated without court/team slot clashes; match results & events update standings, top scorers, and SportIQ metrics. |
+| **SportScout AI** | Evaluates `athlete_profiles` using Z-score/normal-CDF percentiles against sport `benchmarks` and standardized-Euclidean KNN (`k=5`) over `sport_reference_profiles`; supports side-by-side comparison, immutable `scouting_reports`, and coach `watchlists`. |
+| **Football Manager Lite** | Virtual club management game (`clubs`, `club_players`, `lineups`): users manage squads (or import from SportArena teams), set 11-slot formations, run AI tactical analysis & EN/VI Q&A, and simulate matches via Poisson Monte Carlo (`1,000` runs). |
 
 **Out of scope (version 1.0):** native mobile apps; video streaming or
-analysis; real payment-gateway settlement (a mock/sandbox provider is used);
-multi-language content beyond Vietnamese and English; league licensing or
-betting features.
+analysis; real payment-gateway settlement; multi-language content beyond Vietnamese and English; league licensing or betting features.
 
 ### 1.3 Definitions, Acronyms and Abbreviations
 
@@ -219,110 +217,80 @@ Priority uses MoSCoW. IDs are stable and referenced by use cases and tests.
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
 | FR-CORE-01 | The system shall allow a guest to register with email, username, password and full name, selecting an initial role among `player`, `venue_owner`, `organizer`, `coach`. | M |
-| FR-CORE-02 | The system shall reject registration when the email or username already exists (HTTP 409). | M |
-| FR-CORE-03 | The system shall store passwords only as salted, adaptive hashes (bcrypt/Argon2). | M |
-| FR-CORE-04 | The system shall authenticate users by email and password and issue a short-lived JWT access token and a rotating refresh token. | M |
-| FR-CORE-05 | The system shall enforce RBAC on every protected endpoint and return 401 for unauthenticated and 403 for unauthorized requests. | M |
-| FR-CORE-06 | The system shall allow users to view and edit their account data and change their password. | M |
-| FR-CORE-07 | The system shall allow an admin to list, search, activate/deactivate users and grant/revoke roles. | M |
-| FR-CORE-08 | The system shall allow an admin to manage the `sports` catalogue (e.g. football, badminton, tennis). | M |
-| FR-CORE-09 | The system shall create in-app notifications for significant events and let users list and mark them as read. | M |
-| FR-CORE-10 | The system shall support password reset via a time-limited emailed link. | S |
-| FR-CORE-11 | The system shall support email verification after registration. | C |
-| FR-CORE-12 | The system shall deliver notifications in near real time (WebSocket/SSE) in addition to polling. | S |
+| FR-CORE-02 | The system shall reject registration when the email or username already exists (HTTP 422 validation error). | M |
+| FR-CORE-03 | The system shall store passwords only as salted, adaptive hashes (bcrypt via `Hash::make`). | M |
+| FR-CORE-04 | The system shall authenticate users by email and password and issue a JWT access token (`php-open-source-saver/jwt-auth`) with refresh (`/auth/refresh`) and logout invalidation (`/auth/logout`). | M |
+| FR-CORE-05 | The system shall enforce RBAC on every protected endpoint (`auth.jwt` and `role:...` middleware) and return 401 for unauthenticated and 403 for unauthorized requests. | M |
+| FR-CORE-06 | The system shall allow users to view and edit their account data and change their password (`GET/PATCH /users/me`, `POST /users/me/password`). | M |
+| FR-CORE-07 | The system shall allow an admin to list, search, activate/deactivate users (`PATCH /admin/users/{id}/status`) and grant/revoke roles (`PUT /admin/users/{id}/roles`), preventing self-lockout, and view platform analytics (`GET /admin/analytics`). | M |
+| FR-CORE-08 | The system shall allow an admin to manage the `sports` catalogue (e.g. football, basketball, badminton, volleyball, athletics, running). | M |
+| FR-CORE-09 | The system shall create in-app notifications for significant events and let users list, count unread, and mark them as read. | M |
 
 ### 4.2 CourtBook (CB)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-CB-01 | A venue owner shall create, edit and deactivate venues (name, address, city, coordinates, opening hours, contact). | M |
-| FR-CB-02 | A venue owner shall create, edit and deactivate courts of a venue, each tied to a sport, with surface type and hourly price. | M |
-| FR-CB-03 | Newly created venues shall be in status `pending` and become publicly visible only after admin approval. | M |
-| FR-CB-04 | Users shall search venues by city/district, sport, price range, rating and distance. | M |
-| FR-CB-05 | Users shall view a court's availability for a selected date as a timeline of free/busy slots. | M |
-| FR-CB-06 | A player shall create a booking for a court by choosing start and end time (multiples of 30 minutes, within opening hours, in the future). | M |
-| FR-CB-07 | **The system shall guarantee that two active bookings never overlap on the same court**, including under concurrent requests (enforced in the database). | M |
-| FR-CB-08 | The system shall compute the total price from the hourly price and duration and show it before confirmation. | M |
-| FR-CB-09 | A booking shall start as `pending` with a payment-hold expiry (default 10 minutes) and become `confirmed` after successful payment, or `expired` if unpaid. | M |
-| FR-CB-10 | A user shall cancel own booking before a configurable cutoff (default 4 hours before start); the court slot is then released. | M |
-| FR-CB-11 | A venue owner shall view the booking calendar of own courts and block time ranges (maintenance, private events). | M |
-| FR-CB-12 | The system shall notify the venue owner and the player on booking confirmation, cancellation and expiry. | M |
-| FR-CB-13 | A player shall rate and review a venue after a completed booking (one review per booking). | S |
-| FR-CB-14 | The system shall record payments (amount, method, status, reference) for each booking. | S |
-| FR-CB-15 | The system shall send a reminder notification 2 hours before a confirmed booking. | C |
+| FR-CB-01 | A venue owner shall create, edit and deactivate venues (`venues`: name, address, city, district, coordinates, opening hours, contact). | M |
+| FR-CB-02 | A venue owner shall create and edit courts of a venue (`courts`), each tied to a sport, with `surface_type`, `has_lighting`, `price_per_slot`, and `slot_duration_minutes`. | M |
+| FR-CB-03 | Users shall search active venues by city, sport, and search query (`GET /venues`). | M |
+| FR-CB-04 | Users shall view a venue's courts and availability slots for a selected date (`GET /venues/{id}/availability?date=`), marking each slot as `available` or `booked`. | M |
+| FR-CB-05 | A player shall create a booking (`POST /bookings`) for a court, future date (`booking_date`), `time_slot`, and `duration_slots`, computing `total_price = price_per_slot * duration_slots`. | M |
+| FR-CB-06 | **The system shall guarantee that two active bookings (`confirmed`, `completed`) never overlap on the same `(court_id, booking_date, time_slot)`**, enforced both by `SELECT ... FOR UPDATE` inside a transaction and by the database unique index `uq_bookings_court_date_slot` (HTTP 409 on conflict). | M |
+| FR-CB-07 | A user (booking owner, venue owner, or admin) shall cancel an active booking (`DELETE /bookings/{id}`); the status becomes `cancelled` and the slot is immediately freed for rebooking. | M |
+| FR-CB-08 | A venue owner shall view bookings for their venues (`GET /bookings/venue/{venueId}`). | M |
+| FR-CB-09 | The system shall notify both the player (`booking_confirmed`) and the venue owner (`booking_received`) when a booking is created. | M |
 
 ### 4.3 SportHub (SH)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-SH-01 | A player shall create one profile per sport (position, skill level, preferred foot/hand, height, weight, bio, city). | M |
-| FR-SH-02 | A player shall declare recurring weekly availability windows per profile. | M |
-| FR-SH-03 | Users shall search players by sport, city, position, skill level and availability overlap. | M |
-| FR-SH-04 | A player or coach shall create a team for a sport and becomes its captain / coach. | M |
-| FR-SH-05 | A team captain shall invite players; invited players shall accept or decline; members may leave. | M |
-| FR-SH-06 | A team captain shall remove members, assign jersey numbers/positions and transfer captaincy. | S |
-| FR-SH-07 | The system shall provide chat rooms of type `direct`, `team` and `tournament`; team and tournament rooms are created automatically. | M |
-| FR-SH-08 | Chat participants shall send and receive text messages in real time and retrieve paginated history. | M |
-| FR-SH-09 | The system shall suggest teams or players that match a player's sport, city, level and availability (matchmaking). | S |
-| FR-SH-10 | Users shall report abusive chat messages; admins shall review reports. | C |
+| FR-SH-01 | A player shall maintain a profile (`player_profiles`: sport, skill level, position, city, bio, visibility) and weekly availability windows (`player_availability`). | M |
+| FR-SH-02 | A player or coach shall create and manage teams (`teams`, `team_members`), with captain-only member addition/removal and duplicate-member guards (HTTP 409). | M |
+| FR-SH-03 | Users shall create, list, join, leave, complete, and cancel pickup matches (`pickup_matches`, `match_players`), optionally linked to a CourtBook reservation (`booking_id`). | M |
+| FR-SH-04 | Joining a pickup match shall enforce capacity transitions (`open` ↔ `full`), prevent duplicate joins (HTTP 409), block joining full matches (HTTP 400), notify the host (`match_joined`), and add the player to the match's `chat_rooms` membership (`chat_room_members`). | M |
+| FR-SH-05 | Participants shall rate each other after completed pickup matches (`pickup_ratings`: `skill_score`, `punctuality_score`), updating `performance_metrics`. | M |
+| FR-SH-06 | The system shall provide chat rooms (`direct`, `team`, `tournament`) with paginated message history (`chat_messages`). | M |
+| FR-SH-07 | **Smart Match v2** (`POST /ai/smart-match`) shall rank candidate players across 7 weighted features including `co_play_history` (past co-played matches and host ratings), and `GET /ai/smart-match/evaluate` shall benchmark v1 vs v2 using `Precision@3`, `Recall@3`, and `NDCG@3`. | M |
 
 ### 4.4 SportIQ (SIQ)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-SIQ-01 | The system shall store per-player statistics for each finished match (minutes, points/goals, assists, cards, performance score, sport-specific JSON). | M |
-| FR-SIQ-02 | Authorized users (organizer, admin, team coach/captain) shall enter or correct match statistics; corrections shall be auditable. | M |
-| FR-SIQ-03 | The system shall maintain an Elo-style rating per player per sport and update it after each rated match. | M |
-| FR-SIQ-04 | The system shall keep a rating history (old, new, delta, match) for every update. | M |
-| FR-SIQ-05 | A player shall view a personal dashboard: totals, averages, form (last N matches) and rating trend. | M |
-| FR-SIQ-06 | Users shall view public leaderboards by sport, city and period. | S |
-| FR-SIQ-07 | Users shall compare two players on selected metrics. | C |
-| FR-SIQ-08 | Statistics shall be exportable as CSV by the owning player. | C |
+| FR-SIQ-01 | The system shall maintain `performance_metrics` per `(user_id, sport_id)` plus an overall row (`sport_id IS NULL`), tracking `matches_played`, `wins`, `goals_or_points`, `avg_pace_min_per_km`, `weekly_distance_km`, and `elo_rating`. | M |
+| FR-SIQ-02 | Players shall log and delete `workouts` (`easy`, `long`, `interval`, `strength`, `match`), automatically recalculating per-sport and overall `weekly_distance_km` and `avg_pace_min_per_km`. | M |
+| FR-SIQ-03 | Players shall create, update, and delete `goals` (`distance_km`, `target_pace`, `weekly_sessions`, `target_time_min`); logging workouts or toggling plan sessions shall recalculate `current_value` and auto-complete goals when reached. | M |
+| FR-SIQ-04 | **AI Training Plan Generator** (`POST /sportiq/training-plans/generate`) shall parse natural-language or structured goals, persist `training_plans` and `training_plan_details`, strictly enforce the **`<= 10%` weekly volume progression rule**, include `>= 2` mandatory rest days per week, and never schedule `interval` and `long` sessions back-to-back. | M |
+| FR-SIQ-05 | Toggling a training plan detail (`PATCH /sportiq/training-plan-details/{id}/toggle`) shall sync a corresponding `workouts` entry and update linked `goals` (restricted to the plan owner). | M |
 
 ### 4.5 SportArena (SA)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-SA-01 | An organizer shall create a tournament (sport, format, dates, registration window, max teams, minimum roster size, fee). | M |
-| FR-SA-02 | Supported formats shall include `round_robin`, `knockout` and `group_knockout`. | M |
-| FR-SA-03 | A tournament shall follow the lifecycle `draft → open → closed → ongoing → completed` (or `cancelled`). | M |
-| FR-SA-04 | A team captain shall register a team to an `open` tournament within the registration window; the registration starts as `pending`. | M |
-| FR-SA-05 | The system shall validate registration: sport matches, captain identity, minimum roster, no duplicate, capacity not exceeded. | M |
-| FR-SA-06 | The organizer shall approve or reject each registration (rejection requires a reason); the captain is notified. | M |
-| FR-SA-07 | The number of `approved` registrations shall never exceed `max_teams`, even under concurrent approvals. | M |
-| FR-SA-08 | A captain shall withdraw a pending or approved registration before the tournament starts. | S |
-| FR-SA-09 | The organizer shall create groups and assign (manually or by seeded draw) approved teams to groups. | M |
-| FR-SA-10 | The system shall generate fixtures for the chosen format and allow schedule edits; a fixture may reference a booked court (CourtBook). | M |
-| FR-SA-11 | The organizer shall enter match scores; the system shall update group standings (played, W/D/L, GF/GA, points). | M |
-| FR-SA-12 | The system shall publish public tournament pages: teams, groups, fixtures, results and standings. | S |
-| FR-SA-13 | Finishing a rated match shall trigger SportIQ rating updates. | S |
+| FR-SA-01 | An organizer shall create and manage tournaments (`tournaments`: sport, format `round_robin`/`single_elimination`/`double_elimination`/`group_stage`, dates, `max_teams`, `min_teams`). | M |
+| FR-SA-02 | A team captain shall register an active team of matching sport to an open tournament (`tournament_teams`, status `pending`), rejecting wrong sport (400) and duplicates (409). | M |
+| FR-SA-03 | The tournament organizer (or admin) shall approve or reject registrations (`PATCH /tournaments/{id}/registrations/{teamId}`) and notify team captains/members. | M |
+| FR-SA-04 | The organizer shall assign approved teams into `tournament_groups` (`group_teams`). | M |
+| FR-SA-05 | **Circle-method fixture generator** (`POST /tournaments/{id}/generate-schedule`) shall produce all unique pairings (handling both even and odd team counts), avoid existing court conflicts, and guarantee no team plays twice in the same slot and no court is double-booked. | M |
+| FR-SA-06 | The organizer shall submit match results and `match_events` (`goal`, `assist`, `yellow_card`, `red_card`, `own_goal`), updating `standings` (sorted by points, goal difference, goals for), top scorers, and players' `performance_metrics`. | M |
 
 ### 4.6 SportScout AI (SC)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-SC-01 | The system shall compute an **AI score** (0–100) and an attribute breakdown for a player from SportIQ statistics and profile data. | M |
-| FR-SC-02 | A coach shall generate a scouting report for a player; the report stores score, attributes, textual summary and model version. | M |
-| FR-SC-03 | A coach shall search/filter talent (sport, position, age range, city, minimum score) and receive a ranked list. | M |
-| FR-SC-04 | A coach shall maintain a private watchlist with notes. | M |
-| FR-SC-05 | The system shall recommend similar players to a given player/position (nearest-neighbour similarity). | S |
-| FR-SC-06 | The system shall explain a score by listing the top contributing factors. | S |
-| FR-SC-07 | Reports shall be marked as AI-generated and advisory; players may opt out of being scouted in their profile settings. | S |
-| FR-SC-08 | The model shall be retrainable by an admin from stored data, with the version recorded in each report. | C |
+| FR-SC-01 | Athletes shall store physical & performance metrics in `athlete_profiles` (`height_cm`, `weight_kg`, `sprint_100m_sec`, `run_5km_min`, `vertical_jump_cm`, `agility_sec`, `endurance_level`). | M |
+| FR-SC-02 | **SportScout AI** (`POST /scout/evaluate`) shall compute Z-scores and normal-CDF percentiles against sport `benchmarks` (inverting lower-is-better metrics), produce an overall 0–100 score, classify strengths/weaknesses, run standardized-Euclidean KNN (`k=5`) over `sport_reference_profiles` for top-3 sport recommendations, store an immutable `scouting_reports` snapshot, and notify the athlete. | M |
+| FR-SC-03 | Coaches and admins shall search/filter opted-in athletes (`GET /scout/athletes`), compare two athletes side by side against one common benchmark sport (`GET /scout/compare`), and manage private `watchlists` (`GET/POST/DELETE /scout/watchlist`). | M |
+| FR-SC-04 | Privacy opt-out (`users.allow_scouting = false`) shall block coaches from viewing profiles or generating scouting reports (HTTP 403). | M |
 
 ### 4.7 Football Manager Lite (FM)
 
 | ID | Requirement | Priority |
 |----|-------------|:--------:|
-| FR-FM-01 | A user shall create one virtual club with name and starting budget. | M |
-| FR-FM-02 | A club shall have a squad of virtual players with position and attributes (pace, shooting, passing, defending, stamina) and overall rating. | M |
-| FR-FM-03 | Virtual players may be seeded from real SportIQ data (`source_user_id`) where the real player consents. | S |
-| FR-FM-04 | The manager shall choose a formation and starting lineup (11 starters, bench) per fixture. | M |
-| FR-FM-05 | The system shall simulate a fixture from lineups and attributes, producing a score and key events, deterministically for a given random seed. | M |
-| FR-FM-06 | The system shall organize clubs into seasons with generated fixtures and a league table. | M |
-| FR-FM-07 | Users shall view the league table, fixtures, results and match report. | M |
-| FR-FM-08 | Players shall improve or decline between seasons based on age and performance. | C |
-| FR-FM-09 | A basic transfer market allowing clubs to buy/sell players within budget. | C |
+| FR-FM-01 | Authenticated users shall create and view virtual clubs (`clubs`: `name`, `short_name`, `formation`, `tactical_style`). | M |
+| FR-FM-02 | Club owners shall add, edit, and delete squad players (`club_players`: unique `jersey_number` per club, `position`, `pace`, `shooting`, `passing`, `defending`, `physical`, derived `overall_rating`) and import real players from SportArena `teams`. | M |
+| FR-FM-03 | Club owners shall save 11-slot tactical `lineups` (`4-3-3`, `4-4-2`, `3-5-2`, `4-2-3-1`), marking the active lineup and updating the club formation. | M |
+| FR-FM-04 | **FM AI Assistant Coach** (`POST /fm/clubs/{club}/analyze`, `POST /fm/clubs/{club}/ask`) shall compute ATK/MID/DEF/GK line averages, detect weak/out-of-position starters (`< 65` OVR), report bench gaps, recommend counter-formations, and answer EN/VI tactical questions. | M |
+| FR-FM-05 | **Poisson Monte Carlo Simulator** (`POST /fm/simulate`) shall compute expected goals (`lambda`), simulate 1,000 iterations for win/draw/loss probabilities and most likely scoreline, and generate simulated match stats & events (rejecting same-club simulation with 422). | M |
 
 ---
 
@@ -343,14 +311,14 @@ Priority uses MoSCoW. IDs are stable and referenced by use cases and tests.
 | ID | Requirement |
 |----|-------------|
 | NFR-SEC-01 | All traffic shall use HTTPS in non-local environments. |
-| NFR-SEC-02 | Passwords: minimum 8 characters with letters and digits; stored with bcrypt/Argon2; never logged. |
-| NFR-SEC-03 | Access tokens expire within 15 minutes; refresh tokens within 7 days, are stored hashed, rotated on use and revocable. |
-| NFR-SEC-04 | Authorization shall be enforced server-side on every request (object-level checks included, e.g. only the venue's owner edits it). |
-| NFR-SEC-05 | All SQL access shall use parameterized queries / ORM to prevent injection; all input validated by schema. |
-| NFR-SEC-06 | CORS shall allow only configured origins; login and registration endpoints shall be rate limited. |
-| NFR-SEC-07 | Error responses shall not leak stack traces or internal identifiers (`{ "detail": "..." }` only). |
-| NFR-SEC-08 | Personal data (email, phone) shall be visible only to its owner and admins; scouting requires player opt-in. |
-| NFR-SEC-09 | Security-relevant events (login failure, role change) shall be logged with timestamp and actor. |
+| NFR-SEC-02 | Passwords: minimum 8 characters; stored with bcrypt (`Hash::make`); never logged. |
+| NFR-SEC-03 | JWT access tokens (`php-open-source-saver/jwt-auth`) default to 60 minutes TTL (`JWT_TTL`); tokens can be refreshed via `/api/v1/auth/refresh` and blacklisted on `/api/v1/auth/logout`. |
+| NFR-SEC-04 | Authorization shall be enforced server-side on every request (`auth.jwt`, `role:...` middleware, and object-level ownership checks in controllers/services). |
+| NFR-SEC-05 | All SQL access shall use Eloquent ORM / parameterized queries to prevent injection; all input validated via Laravel FormRequest / Validator rules. |
+| NFR-SEC-06 | CORS shall allow only configured origins. |
+| NFR-SEC-07 | Error responses shall not leak stack traces in production (`{ "detail": "..." }` envelope, plus `"errors"` map on 422). |
+| NFR-SEC-08 | Personal data (email, phone) shall be restricted to owner/admins; scouting requires `users.allow_scouting = true`. |
+| NFR-SEC-09 | Security-relevant events (`last_login_at`, role updates with notifications) are tracked with timestamps and actor context. |
 
 ### 5.3 Reliability and Data Integrity
 
@@ -376,13 +344,13 @@ Priority uses MoSCoW. IDs are stable and referenced by use cases and tests.
 
 | ID | Requirement |
 |----|-------------|
-| NFR-MNT-01 | Code is organised per module with clear layers (router → service → repository); modules communicate only through service interfaces. |
-| NFR-MNT-02 | Schema changes are made exclusively through versioned migrations. |
-| NFR-MNT-03 | Automated tests: ≥ 70 % line coverage on service layer; critical flows (auth, booking, registration) covered by integration tests. |
-| NFR-MNT-04 | Conventions in `README.md` (API prefix, error format, naming) are verified in code review/CI. |
-| NFR-POR-01 | The whole stack starts with `docker compose up`; no machine-specific configuration. |
+| NFR-MNT-01 | Code is organised in Laravel modular layers (Routes → FormRequests/Middleware → Controllers → Services → Eloquent Models/Resources). |
+| NFR-MNT-02 | Schema changes are made exclusively through versioned Laravel migrations (`backend/database/migrations/`). |
+| NFR-MNT-03 | Automated tests: comprehensive PHPUnit feature & unit test suite (`php artisan test`) covering all 6 modules and AI engines. |
+| NFR-MNT-04 | Conventions in `README.md` and code formatting (`./vendor/bin/pint --test`, `npm run lint`) are enforced in GitHub Actions CI. |
+| NFR-POR-01 | PostgreSQL runs with `docker compose up -d db`; Laravel API and Vite SPA configure cleanly via `.env.example`. |
 | NFR-POR-02 | Configuration only via environment variables; no secrets in the repository. |
-| NFR-DOC-01 | The OpenAPI document is generated automatically and kept in sync with the code. |
+| NFR-DOC-01 | System docs (`01-SRS.md`, `02-ERD.md`, `03-ARCHITECTURE-AND-FLOWS.md`) stay aligned with migrations and routes. |
 
 ### 5.6 Scalability and Compliance
 
@@ -498,10 +466,10 @@ the main flow.
 | **Priority / FRs** | Must · FR-CORE-01, 02, 03 |
 | **Preconditions** | The guest is not logged in. |
 | **Trigger** | The guest opens the registration form. |
-| **Main flow** | 1. Guest enters email, username, full name, password and chooses a role (`player` default).<br>2. System validates field formats and password strength.<br>3. System verifies that email and username are unused.<br>4. System hashes the password and creates the `users` record and the matching `user_roles` entry.<br>5. System returns `201 Created` with the user summary.<br>6. System creates a welcome notification. |
-| **Alternative flows** | **2a.** Validation fails → `422` with field messages; return to step 1.<br>**3a.** Email or username exists → `409` `{ "detail": "Email already registered" }`.<br>**1a.** Guest requests role `admin` → `403` (role not self-assignable). |
-| **Postconditions** | A new active account with exactly the chosen role exists. |
-| **Business rules** | Email is case-insensitive unique; `admin` is never self-assignable. |
+| **Main flow** | 1. Guest enters email, username, full name, password and chooses a role (`player` default; `coach`, `organizer`, `venue_owner` allowed).<br>2. System validates field formats, password rules, and uniqueness of `email`/`username`.<br>3. System hashes the password and creates the `users` record and the matching `user_roles` entry.<br>4. System returns `201 Created` with the `UserResource` JSON. |
+| **Alternative flows** | **2a.** Validation fails (including duplicate email/username or invalid role) → `422` `{ "detail": "...", "errors": {...} }`.<br>**2b.** Role `admin` requested → rejected (`422` / `403`, never self-assignable). |
+| **Postconditions** | A new active account with the chosen role exists. |
+| **Business rules** | `admin` is never self-assignable at registration. |
 
 #### UC-AUTH-02 — Log In
 
@@ -511,10 +479,10 @@ the main flow.
 | **Priority / FRs** | Must · FR-CORE-04, 05 |
 | **Preconditions** | An active account exists. |
 | **Trigger** | Guest submits email and password. |
-| **Main flow** | 1. System looks up the user by email.<br>2. System verifies the password hash.<br>3. System checks `is_active`.<br>4. System issues an access JWT (claims: `sub`, `roles`, `exp`) and a refresh token (stored hashed).<br>5. System updates `last_login_at` and returns both tokens.<br>6. Client stores tokens and attaches `Authorization: Bearer` to later requests. |
-| **Alternative flows** | **2a.** Wrong credentials → `401` `{ "detail": "Incorrect email or password" }` (identical message for unknown email).<br>**3a.** Account deactivated → `403` `{ "detail": "Account is disabled" }`.<br>**R.** Refresh: valid refresh token → new pair issued and old token revoked; invalid/reused → `401` and all user tokens revoked. |
-| **Postconditions** | Client holds a valid session. |
-| **Business rules** | Failed attempts are rate limited (NFR-SEC-06). |
+| **Main flow** | 1. System looks up the user by email.<br>2. System verifies `password_hash` via `Hash::check`.<br>3. System checks `is_active`.<br>4. System issues a JWT `access_token` (`JWTAuth::fromUser`), updates `last_login_at`, and returns `access_token`, `token_type: "bearer"`, `expires_in`, and `user`.<br>5. Client attaches `Authorization: Bearer <access_token>` to subsequent requests; `/auth/refresh` issues a fresh token and `/auth/logout` invalidates the current token. |
+| **Alternative flows** | **2a.** Wrong credentials → `401` `{ "detail": "Invalid credentials." }`.<br>**3a.** Account locked (`is_active = false`) → `403` `{ "detail": "Account is locked." }`. |
+| **Postconditions** | Client holds a valid JWT session. |
+| **Business rules** | Inactive users are blocked from logging in and accessing protected endpoints. |
 
 #### UC-AUTH-03 — Manage Own Account
 
@@ -566,36 +534,33 @@ the main flow.
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Guest, Player |
-| **Priority / FRs** | Must · FR-CB-05 |
-| **Preconditions** | Court is active and its venue approved. |
-| **Main flow** | 1. User selects venue, court and date.<br>2. System loads opening hours, active bookings (`pending`, `confirmed`) and closures for that date.<br>3. System computes free and busy 30-minute slots and returns them with the price per slot. |
-| **Alternative flows** | **2a.** Date in the past → `400`.<br>**2b.** Court inactive → `404`. |
-| **Postconditions** | None. |
-| **Business rules** | Availability is informational; only the booking transaction (UC-CB-03) guarantees the slot. |
+| **Actors** | Authenticated User |
+| **Priority / FRs** | Must · FR-CB-04 |
+| **Preconditions** | Venue and court are active (`is_active = true`). |
+| **Main flow** | 1. User selects a venue and date (`GET /api/v1/venues/{id}/availability?date=YYYY-MM-DD`).<br>2. System generates time slots between `open_time` and `close_time` according to each court's `slot_duration_minutes`.<br>3. System checks active `bookings` (`confirmed`, `completed`) for that date and marks each slot `available` or `booked`. |
+| **Postconditions** | None (read-only). |
 
 #### UC-CB-03 — Book Court
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Player (any authenticated user) |
-| **Priority / FRs** | Must · FR-CB-06 – 09, 12, 14 |
+| **Actors** | Any authenticated user |
+| **Priority / FRs** | Must · FR-CB-05, 06, 09 |
 | **Preconditions** | User is logged in; court is active. |
-| **Trigger** | User chooses a free slot and presses "Book". |
-| **Main flow** | 1. Client sends court, `start_time`, `end_time`.<br>2. System validates: future time, duration multiple of 30 min, inside opening hours, not in a closure.<br>3. System computes total price.<br>4. In one transaction the system inserts a `bookings` row with status `pending` and `expires_at = now + 10 min`.<br>5. The database exclusion constraint accepts the row only if no active booking overlaps.<br>6. System returns `201` with booking code, price and payment instructions.<br>7. User pays; payment callback marks the payment `succeeded` and the booking `confirmed`.<br>8. System notifies the player and the venue owner. |
-| **Alternative flows** | **2a.** Validation fails → `400`/`422`.<br>**5a.** Overlap detected (another user won the race) → transaction rolled back, `409` `{ "detail": "Time slot is already booked" }`; user re-selects a slot.<br>**7a.** Payment fails → booking stays `pending` until retry or expiry.<br>**7b.** Hold expires → scheduler sets `expired`; slot becomes free; user notified. |
-| **Postconditions** | A `confirmed` booking exists and the slot is blocked for others (or, in failure cases, no active booking remains). |
-| **Business rules** | Maximum duration 4 h; a user may hold at most 3 simultaneous `pending` bookings; price = `hourly_price × duration`. |
+| **Trigger** | User selects a free slot and submits `POST /api/v1/bookings`. |
+| **Main flow** | 1. Client sends `court_id`, `booking_date`, `time_slot`, `duration_slots`, and optional `note`.<br>2. System validates future date and slot format.<br>3. Inside a DB transaction, system runs `SELECT ... FOR UPDATE` on `(court_id, booking_date, time_slot)` for `confirmed`/`completed` bookings.<br>4. System computes `total_price = price_per_slot * duration_slots` and inserts `bookings` with status `confirmed`.<br>5. Database unique index `uq_bookings_court_date_slot` guards against concurrent race inserts.<br>6. System creates notifications (`booking_confirmed` for player, `booking_received` for venue owner) and returns `201 Created`. |
+| **Alternative flows** | **2a.** Validation fails → `422`.<br>**3a / 5a.** Slot already booked or unique violation → transaction rolled back, `409` `{ "detail": "This time slot is already booked." }`. |
+| **Postconditions** | A `confirmed` booking exists and the slot is blocked for other users. |
 
 #### UC-CB-04 — Cancel Booking
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Player (owner of booking), Venue Owner, Admin |
-| **Priority / FRs** | Must · FR-CB-10, 12 |
-| **Preconditions** | Booking status is `pending` or `confirmed`. |
-| **Main flow** | 1. User selects a booking and chooses "Cancel", optionally giving a reason.<br>2. System checks ownership and the cancellation cutoff (≥ 4 h before start).<br>3. System sets status `cancelled`, stores `cancelled_at` and reason, and triggers a refund record if paid.<br>4. Slot is automatically free again (the exclusion constraint ignores cancelled rows).<br>5. System notifies the other party. |
-| **Alternative flows** | **2a.** Not the owner → `403`.<br>**2b.** Past cutoff → `400` `{ "detail": "Cancellation period has passed" }` (venue owner/admin may override).<br>**2c.** Already cancelled/completed → `409`. |
+| **Actors** | Player (booking owner), Venue Owner, Admin |
+| **Priority / FRs** | Must · FR-CB-07 |
+| **Preconditions** | Booking status is not `cancelled` or `completed`. |
+| **Main flow** | 1. User sends `DELETE /api/v1/bookings/{id}`.<br>2. System checks ownership (booking user, venue owner, or admin).<br>3. System sets status to `cancelled`.<br>4. Because `uq_bookings_court_date_slot` only indexes `confirmed`/`completed` rows, the slot is immediately free for rebooking. |
+| **Alternative flows** | **2a.** Not authorized → `403`.<br>**2b.** Already `cancelled` or `completed` → `400`. |
 | **Postconditions** | Booking `cancelled`; slot released. |
 
 #### UC-CB-05 — Manage Venues and Courts
@@ -690,35 +655,24 @@ the main flow.
 
 ### 7.4 SportIQ
 
-#### UC-SIQ-01 — Record Match Statistics
+#### UC-SIQ-01 — Log & Delete Workouts
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Organizer, Team Coach/Captain, Admin |
-| **Priority / FRs** | Must · FR-SIQ-01 – 04, FR-SA-13 |
-| **Preconditions** | Match exists with status `finished` and two teams with rosters. |
-| **Main flow** | 1. Actor opens the match and chooses "Enter statistics".<br>2. Actor enters per-player values (minutes, goals/points, assists, cards, performance score).<br>3. System validates consistency (sum of player goals equals team score; minutes ≤ match length).<br>4. System stores `match_player_stats`.<br>5. System recalculates Elo for involved players per sport and writes `rating_history`.<br>6. Affected players receive a notification. |
-| **Alternative flows** | **3a.** Totals inconsistent → `422` with explanation.<br>**R.** Correction by authorized user → old values retained in audit log; ratings recomputed from the match. |
-| **Postconditions** | Stats stored; ratings and dashboards updated. |
+| **Actors** | Any authenticated user |
+| **Priority / FRs** | Must · FR-SIQ-01, 02, 03 |
+| **Main flow** | 1. User submits `POST /api/v1/sportiq/workouts` (`sport_id`, `workout_date`, `workout_type`, `duration_minutes`, optional `distance_km`, `calories`, `avg_heart_rate`).<br>2. System creates the `workouts` row.<br>3. `MetricsService` recalculates per-sport and overall (`sport_id IS NULL`) `weekly_distance_km` and `avg_pace_min_per_km` in `performance_metrics`.<br>4. `GoalService` recalculates active `goals` (`current_value`) and auto-completes any goal reaching its target.<br>5. Deleting a workout (`DELETE /api/v1/sportiq/workouts/{id}`) re-runs steps 3–4 cleanly. |
+| **Postconditions** | Workouts, `performance_metrics`, and `goals` stay consistent. |
 
-#### UC-SIQ-02 — View Personal Statistics Dashboard
+#### UC-SIQ-02 — Generate & Track AI Training Plan
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Player |
-| **Priority / FRs** | Must · FR-SIQ-05 |
-| **Main flow** | 1. Player opens "My performance" and selects a sport and period.<br>2. System aggregates statistics (totals, averages, last-N form) and the rating timeline.<br>3. System renders charts and tables. |
-| **Alternative flows** | **2a.** No matches → empty-state guidance. |
-| **Postconditions** | None. |
-
-#### UC-SIQ-03 — View Leaderboard
-
-| Field | Description |
-|-------|-------------|
-| **Actors** | Guest, any user |
-| **Priority / FRs** | Should · FR-SIQ-06, 07 |
-| **Main flow** | 1. User selects sport, city and period.<br>2. System ranks players by rating (minimum number of matches required) and returns a page.<br>3. User may select two players to compare. |
-| **Business rules** | Only players with ≥ 5 rated matches appear; players can hide themselves in privacy settings. |
+| **Actors** | Any authenticated user |
+| **Priority / FRs** | Must · FR-SIQ-04, 05 |
+| **Main flow** | 1. User submits `POST /api/v1/sportiq/training-plans/generate` with `sport_id`, `goal_description` (e.g. `"5km 35 phút → 28 phút"`), and `total_weeks`.<br>2. `TrainingPlanService` parses distance/pace targets and builds a multi-week schedule strictly enforcing `<= 10%` week-over-week mileage growth, `>= 2` rest days per week, and no back-to-back `interval` + `long` sessions.<br>3. System persists `training_plans`, `training_plan_details`, and a linked `goals` record, plus an AI coaching explanation.<br>4. User toggles sessions (`PATCH /api/v1/sportiq/training-plan-details/{id}/toggle`), automatically creating/removing a linked `workouts` row and updating `performance_metrics` and `goals`. |
+| **Alternative flows** | **4a.** Non-owner attempts to toggle → `404`. |
+| **Postconditions** | Training plan progress, workouts, and goals stay synchronized. |
 
 ### 7.5 SportArena
 
@@ -726,130 +680,91 @@ the main flow.
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Organizer |
-| **Priority / FRs** | Must · FR-SA-01 – 03 |
-| **Preconditions** | Actor has role `organizer`. |
-| **Main flow** | 1. Organizer enters name, sport, format, location, registration window, start/end dates, `max_teams`, minimum roster size, fee.<br>2. System validates dates (registration end < start date) and numbers.<br>3. System creates the tournament in status `draft`.<br>4. Organizer reviews and publishes (`open`); system creates the tournament chat room. |
-| **Alternative flows** | **2a.** Invalid dates → `422`.<br>**R.** Organizer cancels → status `cancelled`; registered captains notified. |
-| **Postconditions** | Tournament exists and, when `open`, is visible publicly. |
+| **Actors** | Organizer, Admin |
+| **Priority / FRs** | Must · FR-SA-01 |
+| **Preconditions** | Actor has role `organizer` or `admin`. |
+| **Main flow** | 1. Organizer submits `POST /api/v1/tournaments` (name, `sport_id`, `format`, `max_teams`, dates, location, prize).<br>2. System validates input, generates a unique `slug`, and creates the `tournaments` row (status `open`). |
 
 #### UC-SA-02 — Register Team to Tournament
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Team Captain (Player or Coach) |
-| **Priority / FRs** | Must · FR-SA-04, 05, 08 |
-| **Preconditions** | Tournament `open`; actor is captain of the team. |
-| **Main flow** | 1. Captain selects the tournament and a team.<br>2. System validates: registration window, sport match, captain identity, roster ≥ minimum, team not registered yet, tournament not full.<br>3. System creates `tournament_teams` with status `pending`.<br>4. System notifies the organizer. |
-| **Alternative flows** | **2a.** Any rule fails → `400`/`409` with a specific `detail` (e.g. "Team roster is below the minimum of 7 players").<br>**R.** Captain withdraws before the start → status `withdrawn`, slot freed if previously approved. |
-| **Postconditions** | A pending registration awaits review. |
+| **Actors** | Team Captain |
+| **Priority / FRs** | Must · FR-SA-02 |
+| **Preconditions** | Tournament accepts registrations; actor is captain of an active team. |
+| **Main flow** | 1. Captain submits `POST /api/v1/tournaments/{id}/register` with `team_id`.<br>2. System verifies captain ownership, matching `sport_id`, no duplicate registration (`409`), and capacity.<br>3. System creates `tournament_teams` with status `pending`. |
+| **Alternative flows** | **2a.** Sport mismatch → `400`.<br>**2b.** Duplicate registration → `409`. |
 
 #### UC-SA-03 — Approve or Reject Registration
 
 | Field | Description |
 |-------|-------------|
 | **Actors** | Organizer (owner of the tournament), Admin |
-| **Priority / FRs** | Must · FR-SA-06, 07 |
-| **Preconditions** | At least one registration is `pending`. |
-| **Main flow** | 1. Organizer opens the pending-registration list with team roster details.<br>2. Organizer selects *Approve* or *Reject* (reason mandatory).<br>3. System locks the tournament row, re-checks capacity (`approved < max_teams`) and updates the registration, storing `reviewed_by`, `reviewed_at`.<br>4. System notifies the captain and adds the team to the tournament chat room if approved. |
-| **Alternative flows** | **2a.** Reject without reason → `422`.<br>**3a.** Capacity reached → `409` `{ "detail": "Tournament is full" }`.<br>**0.** Organizer is not the owner → `403`. |
-| **Postconditions** | Registration is `approved` or `rejected`; counts remain ≤ `max_teams`. |
+| **Priority / FRs** | Must · FR-SA-03 |
+| **Main flow** | 1. Organizer submits `PATCH /api/v1/tournaments/{id}/registrations/{teamId}` with `action` (`approve` or `reject`) and optional `rejection_reason`.<br>2. System verifies organizer ownership (`403` otherwise), updates `tournament_teams` (`status`, `approved_by`, `approved_at`), and sends `tournament_registration_approved` / `tournament_registration_rejected` notifications to the captain and team members. |
 
-#### UC-SA-04 — Generate Groups and Fixtures
+#### UC-SA-04 — Assign Groups & Circle-Method Schedule
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Organizer |
-| **Priority / FRs** | Must · FR-SA-09, 10 |
-| **Preconditions** | Registration is `closed`; approved teams ≥ 2. |
-| **Main flow** | 1. Organizer chooses number of groups and draw mode (manual / seeded random).<br>2. System creates `groups` and assigns teams.<br>3. System generates fixtures (round-robin within groups; bracket for knockout).<br>4. Organizer edits dates/venues; optionally links a CourtBook booking.<br>5. Organizer starts the tournament (`ongoing`); teams are notified. |
-| **Alternative flows** | **1a.** Team count not divisible by groups → system proposes uneven groups for confirmation. |
-| **Postconditions** | Groups, `matches` and empty `standings` exist. |
+| **Actors** | Organizer, Admin |
+| **Priority / FRs** | Must · FR-SA-04, 05 |
+| **Main flow** | 1. Organizer assigns approved teams to `tournament_groups` (`POST /api/v1/tournaments/{id}/groups`).<br>2. Organizer invokes `POST /api/v1/tournaments/{id}/generate-schedule` with `court_ids`, `start_date`, `end_date`, and `daily_time_slots`.<br>3. System runs the circle-method round-robin generator (handling even & odd team counts), checks existing `tournament_matches` to skip occupied court slots, ensures no team plays twice in the same slot, and persists `tournament_matches`. |
 
-#### UC-SA-05 — Enter Results and Update Standings
+#### UC-SA-05 — Record Results, Standings & Top Scorers
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Organizer |
-| **Priority / FRs** | Must · FR-SA-11, 12 |
-| **Main flow** | 1. Organizer opens a scheduled match and enters the score.<br>2. System sets the match `finished`, determines the winner.<br>3. System updates group standings (played, W/D/L, GF/GA, points) in the same transaction.<br>4. For knockout rounds, system advances the winner to the next match.<br>5. When all matches are finished the tournament becomes `completed`. |
-| **Alternative flows** | **1a.** Draw in knockout → penalty score required.<br>**R.** Correction → standings recomputed from all finished matches. |
-| **Postconditions** | Standings and bracket reflect the result; SportIQ may be triggered (UC-SIQ-01). |
+| **Actors** | Organizer, Admin |
+| **Priority / FRs** | Must · FR-SA-06 |
+| **Main flow** | 1. Organizer submits `PATCH /api/v1/tournaments/{id}/matches/{matchId}/result` with `home_score`, `away_score`, and `events` (`goal`, `assist`, `yellow_card`, `red_card`, `own_goal`).<br>2. System persists the match result & `match_events` and calls `PerformanceIntegrationService` to update `performance_metrics` for participating players.<br>3. `GET /api/v1/tournaments/{id}/standings` computes standings sorted by points, goal difference, and goals for; `GET /api/v1/tournaments/{id}/top-scorers` aggregates goal events. |
 
 ### 7.6 SportScout AI
 
-#### UC-SC-01 — Generate AI Scouting Report
+#### UC-SC-01 — Evaluate Athlete (Percentiles & KNN)
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Coach; AI Engine |
-| **Priority / FRs** | Must · FR-SC-01, 02, 06, 07 |
-| **Preconditions** | Coach logged in; target player has ≥ 5 recorded matches and has not opted out. |
-| **Main flow** | 1. Coach selects a player and sport and presses "Generate report".<br>2. System gathers profile data and SportIQ statistics.<br>3. AI Engine computes the 0–100 score and attribute breakdown.<br>4. System derives the top contributing factors and a textual summary.<br>5. System stores a `scouting_reports` row with the model version and returns it. |
-| **Alternative flows** | **1a.** Insufficient data → `400` `{ "detail": "Not enough match data for this player" }`.<br>**1b.** Player opted out → `403`. |
-| **Postconditions** | Report stored and viewable by the coach; labelled "AI-generated, advisory". |
+| **Actors** | Player (self), Coach, Admin |
+| **Priority / FRs** | Must · FR-SC-01, 02, 04 |
+| **Preconditions** | Target user has `allow_scouting = true` (when evaluated by a coach); at least 3 performance metrics provided. |
+| **Main flow** | 1. Actor calls `POST /api/v1/scout/evaluate` with physical/performance metrics or `athlete_profile_id` and optional `sport_id`.<br>2. `SportScoutService` computes Z-scores and normal-CDF percentiles against `benchmarks`, derives `overall_score` (0–100), classifies strengths (`>= 75th`) and weaknesses (`<= 40th`), and runs standardized-Euclidean KNN (`k=5`) over `sport_reference_profiles` for top-3 `recommended_sports`.<br>3. System persists an immutable `scouting_reports` row and sends a `scouting_report_generated` notification. |
+| **Alternative flows** | **1a.** Fewer than 3 performance metrics → `400`.<br>**1b.** Coach evaluates opted-out player → `403`. |
 
-#### UC-SC-02 — Search and Rank Talent
-
-| Field | Description |
-|-------|-------------|
-| **Actors** | Coach |
-| **Priority / FRs** | Must · FR-SC-03, 05 |
-| **Main flow** | 1. Coach sets filters (sport, position, age range, city, minimum score).<br>2. System returns players ranked by AI score (opted-out players excluded).<br>3. Coach opens a player to see the latest score, attributes and "similar players". |
-| **Alternative flows** | **2a.** No candidates → empty state. |
-
-#### UC-SC-03 — Manage Watchlist
+#### UC-SC-02 — Search, Compare & Manage Watchlist
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Coach |
-| **Priority / FRs** | Must · FR-SC-04 |
-| **Main flow** | 1. Coach adds a player to the watchlist with a note.<br>2. System stores the entry (unique per coach and player).<br>3. Coach later edits notes, removes the player, or opens linked reports. |
-| **Alternative flows** | **2a.** Already on list → `409`. |
-| **Business rules** | Watchlists are private to the coach; the player is not notified. |
+| **Actors** | Coach, Admin |
+| **Priority / FRs** | Must · FR-SC-03, 04 |
+| **Main flow** | 1. Coach queries `GET /api/v1/scout/athletes` with filters (`q`, `min_score`, `sport_id`, `min_age`, `max_age`, `gender`).<br>2. Coach compares two athletes via `GET /api/v1/scout/compare` against a common benchmark sport.<br>3. Coach adds/lists/removes athletes in `watchlists` (`POST/GET/DELETE /api/v1/scout/watchlist`), rejecting duplicates with `409`. |
 
 ### 7.7 Football Manager Lite
 
-#### UC-FM-01 — Create Club
+#### UC-FM-01 — Create Club, Manage Squad & Import Team
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Player / Manager (any authenticated user) |
-| **Priority / FRs** | Must · FR-FM-01, 02, 03 |
-| **Preconditions** | User has no club. |
-| **Main flow** | 1. User enters club name and optional crest.<br>2. System creates the club with default budget.<br>3. System generates an initial squad of virtual players with balanced attributes (optionally seeding some from consenting real players).<br>4. System returns the club overview. |
-| **Alternative flows** | **1a.** User already owns a club → `409`. |
-| **Postconditions** | Club and squad exist. |
+| **Actors** | Any authenticated user |
+| **Priority / FRs** | Must · FR-FM-01, 02 |
+| **Main flow** | 1. User creates a club (`POST /api/v1/fm/clubs` with `name`, `short_name`, `formation`, `tactical_style`).<br>2. Club owner adds/updates/deletes `club_players` (`POST /api/v1/fm/clubs/{club}/players`, enforcing unique `jersey_number` per club) or imports real players from a SportArena team (`POST /api/v1/fm/clubs/{club}/import-team/{teamId}`). |
 
-#### UC-FM-02 — Set Formation and Lineup
+#### UC-FM-02 — Save Tactical Lineup
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Manager |
-| **Priority / FRs** | Must · FR-FM-04 |
-| **Preconditions** | Club has ≥ 11 players; next fixture not yet simulated. |
-| **Main flow** | 1. Manager picks a formation (e.g. 4-4-2).<br>2. Manager assigns players to slots.<br>3. System validates 11 starters, correct position fit, no duplicates.<br>4. System saves `fm_lineups` for the fixture. |
-| **Alternative flows** | **3a.** Invalid lineup → `422` with the offending slots. |
-| **Postconditions** | Lineup stored for the fixture. |
+| **Actors** | Club Owner |
+| **Priority / FRs** | Must · FR-FM-03 |
+| **Main flow** | 1. Owner assigns 11 club players to formation slots (`0..10`) and submits `POST /api/v1/fm/clubs/{club}/lineups`.<br>2. System validates 11 unique squad players, saves `lineups` (`slots` JSON), and if `is_active = true`, deactivates prior active lineups and updates `clubs.formation`. |
 
-#### UC-FM-03 — Simulate Match
+#### UC-FM-03 — AI Tactical Analysis & Poisson Match Simulation
 
 | Field | Description |
 |-------|-------------|
-| **Actors** | Manager; System |
-| **Priority / FRs** | Must · FR-FM-05 |
-| **Preconditions** | Both clubs have valid lineups; fixture status `scheduled`. |
-| **Main flow** | 1. Manager triggers "Play match".<br>2. System seeds a pseudo-random generator, computes team strengths from lineup attributes, and simulates the match in time steps.<br>3. System stores score and key events, sets fixture `played`.<br>4. System updates the league table and returns the match report. |
-| **Alternative flows** | **1a.** Opponent has no lineup → system auto-picks the best available XI.<br>**1b.** Fixture already played → `409`. |
-| **Postconditions** | Result and table updated; repeating with the stored seed reproduces the same result. |
-
-#### UC-FM-04 — View Season Table and Fixtures
-
-| Field | Description |
-|-------|-------------|
-| **Actors** | Manager, Guest |
-| **Priority / FRs** | Must · FR-FM-06, 07 |
-| **Main flow** | 1. User opens a season.<br>2. System displays the table (points, W/D/L, GF/GA) and fixtures with results.<br>3. User opens a result for the match report. |
+| **Actors** | Any authenticated user |
+| **Priority / FRs** | Must · FR-FM-04, 05 |
+| **Main flow** | 1. User triggers `POST /api/v1/fm/clubs/{club}/analyze` (optional `opponent_formation`) to inspect ATK/MID/DEF/GK line averages, weak/out-of-position starters (`< 65`), bench gaps, and counter-formation recommendations, or `POST /api/v1/fm/clubs/{club}/ask` for EN/VI tactical Q&A.<br>2. User triggers `POST /api/v1/fm/simulate` (`home_club_id`, `away_club_id`, `iterations`).<br>3. `FootballManagerAIService` computes Poisson expected goals (`lambda`), executes 1,000 Monte Carlo runs for win/draw/loss probabilities and most likely scoreline, and samples a featured match result with stats and events. |
+| **Alternative flows** | **2a.** `home_club_id === away_club_id` → `422`. |
 
 ---
 

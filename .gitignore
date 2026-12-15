@@ -1,52 +1,49 @@
-# ---------- Secrets & environment ----------
+# ---------- Secrets & Environment ----------
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+storage/*.key
+backend/storage/*.key
 
-# ---------- Python (backend) ----------
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-dist/
-build/
-
-# ---------- Node (frontend) ----------
+# ---------- Dependencies ----------
+vendor/
+backend/vendor/
 node_modules/
 .pnpm-store/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+
+# ---------- Build & Cache ----------
+dist/
+build/
 frontend/dist/
 frontend/build/
 frontend/.vite/
-.next/
 coverage/
+.phpunit.result.cache
+.phpunit.cache/
+backend/.phpunit.result.cache
 
 # ---------- Database & Docker ----------
+*.sqlite
 *.sqlite3
 *.db
 pgdata/
 docker-compose.override.yml
 
-# ---------- Uploads & logs ----------
-backend/uploads/
+# ---------- Logs & Temporary Files ----------
 *.log
 logs/
+backend/storage/logs/*.log
+*.tmp
+*.bak
+*.old
+*.swp
+*~
 
-# ---------- IDE / OS ----------
+# ---------- IDE & OS ----------
 .vscode/*
 !.vscode/extensions.json
 .idea/
-*.swp
 .DS_Store
 Thumbs.db

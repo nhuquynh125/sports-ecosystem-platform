@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
-import { AppLayout } from '@/components/shared/AppLayout'
-import { Spinner } from '@/components/shared/Spinner'
+import { AppLayout } from '@/components/AppLayout'
+import { Spinner } from '@/components/Spinner'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -9,61 +9,64 @@ import { ProfilePage } from '@/pages/ProfilePage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
-const SportIQPage = lazy(() => import('@/pages/sportiq/SportIQPage').then((m) => ({ default: m.SportIQPage })))
+const SportIQPage = lazy(() => import('@/pages/SportIQPage').then((m) => ({ default: m.SportIQPage })))
 const TrainingPlansPage = lazy(() =>
-  import('@/pages/sportiq/TrainingPlansPage').then((m) => ({ default: m.TrainingPlansPage })),
+  import('@/pages/TrainingPlansPage').then((m) => ({ default: m.TrainingPlansPage })),
 )
 
-const EvaluatePage = lazy(() => import('@/pages/scout/EvaluatePage').then((m) => ({ default: m.EvaluatePage })))
-const ReportPage = lazy(() => import('@/pages/scout/ReportPage').then((m) => ({ default: m.ReportPage })))
-const ComparePage = lazy(() => import('@/pages/scout/ComparePage').then((m) => ({ default: m.ComparePage })))
-const CoachScoutingPage = lazy(() => import('@/pages/coach/CoachScoutingPage').then((m) => ({ default: m.CoachScoutingPage })))
+const EvaluatePage = lazy(() => import('@/pages/EvaluatePage').then((m) => ({ default: m.EvaluatePage })))
+const ReportPage = lazy(() => import('@/pages/ReportPage').then((m) => ({ default: m.ReportPage })))
+const ComparePage = lazy(() => import('@/pages/ComparePage').then((m) => ({ default: m.ComparePage })))
+const CoachScoutingPage = lazy(() => import('@/pages/CoachScoutingPage').then((m) => ({ default: m.CoachScoutingPage })))
 
 // Admin
 const AdminUsersPage = lazy(() =>
-  import('@/pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+  import('@/pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+)
+const AdminAnalyticsPage = lazy(() =>
+  import('@/pages/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })),
 )
 
-// CourtBook — venue browsing & booking
+// CourtBook â€” venue browsing & booking
 const VenuesPage = lazy(() =>
-  import('@/pages/venues/VenuesPage').then((m) => ({ default: m.VenuesPage })),
+  import('@/pages/VenuesPage').then((m) => ({ default: m.VenuesPage })),
 )
 const VenueDetailPage = lazy(() =>
-  import('@/pages/venues/VenueDetailPage').then((m) => ({ default: m.VenueDetailPage })),
+  import('@/pages/VenueDetailPage').then((m) => ({ default: m.VenueDetailPage })),
 )
 const MyBookingsPage = lazy(() =>
-  import('@/pages/bookings/MyBookingsPage').then((m) => ({ default: m.MyBookingsPage })),
+  import('@/pages/MyBookingsPage').then((m) => ({ default: m.MyBookingsPage })),
 )
 const OwnerVenuesPage = lazy(() =>
-  import('@/pages/owner/OwnerVenuesPage').then((m) => ({ default: m.OwnerVenuesPage })),
+  import('@/pages/OwnerVenuesPage').then((m) => ({ default: m.OwnerVenuesPage })),
 )
 
-// SportArena — teams
+// SportArena â€” teams
 const TeamsPage = lazy(() =>
-  import('@/pages/teams/TeamsPage').then((m) => ({ default: m.TeamsPage })),
+  import('@/pages/TeamsPage').then((m) => ({ default: m.TeamsPage })),
 )
 const TeamDetailPage = lazy(() =>
-  import('@/pages/teams/TeamDetailPage').then((m) => ({ default: m.TeamDetailPage })),
+  import('@/pages/TeamDetailPage').then((m) => ({ default: m.TeamDetailPage })),
 )
 
-// SportArena — tournaments
+// SportArena â€” tournaments
 const TournamentsPage = lazy(() =>
-  import('@/pages/tournaments/TournamentsPage').then((m) => ({ default: m.TournamentsPage })),
+  import('@/pages/TournamentsPage').then((m) => ({ default: m.TournamentsPage })),
 )
 const TournamentDetailPage = lazy(() =>
-  import('@/pages/tournaments/TournamentDetailPage').then((m) => ({
+  import('@/pages/TournamentDetailPage').then((m) => ({
     default: m.TournamentDetailPage,
   })),
 )
 
 // Organizer dashboard
 const OrganizerTournamentsPage = lazy(() =>
-  import('@/pages/organizer/OrganizerTournamentsPage').then((m) => ({
+  import('@/pages/OrganizerTournamentsPage').then((m) => ({
     default: m.OrganizerTournamentsPage,
   })),
 )
 const TournamentManagePage = lazy(() =>
-  import('@/pages/organizer/TournamentManagePage').then((m) => ({
+  import('@/pages/TournamentManagePage').then((m) => ({
     default: m.TournamentManagePage,
   })),
 )
@@ -74,10 +77,11 @@ const SuspenseFallback = () => (
   </div>
 )
 
-const MatchesPage = lazy(() => import('@/pages/matches/MatchesPage').then((m) => ({ default: m.MatchesPage })))
-const CreateMatchPage = lazy(() => import('@/pages/matches/CreateMatchPage').then((m) => ({ default: m.CreateMatchPage })))
-const MatchDetailPage = lazy(() => import('@/pages/matches/MatchDetailPage').then((m) => ({ default: m.MatchDetailPage })))
-const MyMatchesPage = lazy(() => import('@/pages/matches/MyMatchesPage').then((m) => ({ default: m.MyMatchesPage })))
+const MatchesPage = lazy(() => import('@/pages/MatchesPage').then((m) => ({ default: m.MatchesPage })))
+const CreateMatchPage = lazy(() => import('@/pages/CreateMatchPage').then((m) => ({ default: m.CreateMatchPage })))
+const MatchDetailPage = lazy(() => import('@/pages/MatchDetailPage').then((m) => ({ default: m.MatchDetailPage })))
+const MyMatchesPage = lazy(() => import('@/pages/MyMatchesPage').then((m) => ({ default: m.MyMatchesPage })))
+const FootballManagerPage = lazy(() => import('@/pages/FootballManagerPage'))
 
 
 export default function App() {
@@ -94,7 +98,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
-          {/* CourtBook — venue browsing & booking */}
+          {/* CourtBook â€” venue browsing & booking */}
           <Route
             path="/venues"
             element={
@@ -120,7 +124,7 @@ export default function App() {
             }
           />
 
-          {/* SportArena — Teams */}
+          {/* SportArena â€” Teams */}
           <Route
             path="/teams"
             element={
@@ -138,7 +142,7 @@ export default function App() {
             }
           />
 
-          {/* SportArena — Tournaments */}
+          {/* SportArena â€” Tournaments */}
           <Route
             path="/tournaments"
             element={
@@ -191,6 +195,14 @@ export default function App() {
           {/* Admin */}
           <Route element={<ProtectedRoute roles={['admin']} />}>
             <Route
+              path="/admin/analytics"
+              element={
+                <Suspense fallback={<SuspenseFallback />}>
+                  <AdminAnalyticsPage />
+                </Suspense>
+              }
+            />
+            <Route
               path="/admin/users"
               element={
                 <Suspense fallback={<SuspenseFallback />}>
@@ -212,6 +224,7 @@ export default function App() {
           <Route path="/matches/:id" element={<Suspense fallback={<SuspenseFallback />}><MatchDetailPage /></Suspense>} />
           <Route path="/sportiq" element={<Suspense fallback={<SuspenseFallback />}><SportIQPage /></Suspense>} />
           <Route path="/sportiq/plans" element={<Suspense fallback={<SuspenseFallback />}><TrainingPlansPage /></Suspense>} />
+          <Route path="/fm" element={<Suspense fallback={<SuspenseFallback />}><FootballManagerPage /></Suspense>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

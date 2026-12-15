@@ -8,6 +8,55 @@ export interface Page<T> {
   page_size: number
 }
 
+export interface UserSportRef {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface UserTeamSummary {
+  id: number
+  name: string
+  slug: string
+  role: string
+  city: string | null
+  logo_url: string | null
+  member_count: number
+  sport: UserSportRef | null
+}
+
+export interface UserTournamentSummary {
+  id: number
+  name: string
+  slug: string
+  status: string
+  format: string
+  start_date: string | null
+  end_date: string | null
+  team_id: number
+  team_name: string | null
+  registration_status: string
+  sport: UserSportRef | null
+}
+
+export interface UserMetricSummary {
+  sport_id: number | null
+  sport_name: string | null
+  sport_slug: string | null
+  matches_played: number
+  wins: number
+  win_rate: number
+  goals_or_points: number
+  avg_pace_min_per_km: number | null
+  weekly_distance_km: number
+  elo_rating: number
+}
+
+export interface UserPerformanceMetrics {
+  overall: UserMetricSummary
+  by_sport: UserMetricSummary[]
+}
+
 export interface User {
   id: number
   email: string
@@ -22,6 +71,9 @@ export interface User {
   last_login_at: string | null
   created_at: string
   updated_at: string
+  teams?: UserTeamSummary[]
+  tournaments?: UserTournamentSummary[]
+  performance_metrics?: UserPerformanceMetrics
 }
 
 export interface UserPublic {
@@ -235,6 +287,8 @@ export interface BookingOut {
   updated_at: string
   venue_id: number
   venue_name: string
+  venue_address?: string
+  venue_city?: string
   court_name: string
 }
 

@@ -1,14 +1,17 @@
 <?php
 
+use App\Http\Middleware\CheckRole;
+use App\Http\Middleware\JwtAuthenticate;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Auth\AuthenticationException;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenExpiredException;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\TokenInvalidException;
-use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -20,9 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'auth.jwt' => \App\Http\Middleware\JwtAuthenticate::class,
-            'role'     => \App\Http\Middleware\CheckRole::class,
+            'auth.jwt' => JwtAuthenticate::class,
+            'role' => CheckRole::class,
         ]);
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            JwtAuthenticate::class,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Always return JSON for API routes
@@ -34,6 +41,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 $firstMsg = collect($e->errors())->flatten()->first() ?? 'Validation failed';
+
                 return response()->json([
                     'detail' => $firstMsg,
                     'errors' => $e->errors(),
@@ -56,7 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json(['detail' => 'Token is invalid.'], 401);
         });
         $exceptions->render(function (JWTException $e, Request $request) {
-            return response()->json(['detail' => 'Token error: ' . $e->getMessage()], 401);
+            return response()->json(['detail' => 'Token error: '.$e->getMessage()], 401);
         });
 
         // Generic HTTP errors → { "detail": "..." }
@@ -67,10 +75,11 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // Catch-all → 500
-        $exceptions->render(function (\Throwable $e, Request $request) {
+        $exceptions->render(function (Throwable $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 $status = method_exists($e, 'getStatusCode') ? $e->getStatusCode() : 500;
                 $msg = config('app.debug') ? $e->getMessage() : 'Server Error';
+
                 return response()->json(['detail' => $msg], $status);
             }
         });

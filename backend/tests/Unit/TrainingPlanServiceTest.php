@@ -2,9 +2,8 @@
 
 namespace Tests\Unit;
 
-use App\Services\AI\TrainingPlanService;
-use App\Services\SportIQ\GoalService;
-use App\Services\SportIQ\MetricsService;
+use App\Services\SportIQService;
+use App\Services\TrainingPlanService;
 use PHPUnit\Framework\TestCase;
 
 class TrainingPlanServiceTest extends TestCase
@@ -14,7 +13,7 @@ class TrainingPlanServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new TrainingPlanService(new MetricsService(), new GoalService());
+        $this->service = new TrainingPlanService(new SportIQService);
     }
 
     public function test_parses_vietnamese_goal_string_correctly(): void

@@ -47,7 +47,7 @@ export const venueApi = {
 export const bookingApi = {
   create: (payload: BookingCreatePayload) =>
     api.post<BookingOut>('/bookings', payload).then((r) => r.data),
-  mine: (params?: { page?: number; page_size?: number }) =>
+  mine: (params?: { page?: number; page_size?: number; status?: string }) =>
     api.get<Page<BookingOut>>('/bookings/me', { params }).then((r) => r.data),
   cancel: (id: number, reason?: string) =>
     api.delete(`/bookings/${id}`, { data: { cancel_reason: reason ?? null } }),

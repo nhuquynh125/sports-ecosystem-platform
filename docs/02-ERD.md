@@ -1,8 +1,8 @@
 # Entity-Relationship Design (ERD)
 
 **Project:** Sports Ecosystem & AI Platform
-**Document ID:** `02-ERD` | **Version:** 1.0 | **Status:** Draft for review
-**DBMS:** PostgreSQL 16 | **Depends on:** `01-SRS.md`
+**Document ID:** `02-ERD` | **Version:** 2.0 | **Status:** Aligned with Laravel migrations
+**DBMS:** PostgreSQL 16 (production/dev) & SQLite `:memory:` (automated tests) | **Depends on:** `01-SRS.md`
 
 ---
 
@@ -12,14 +12,14 @@
 2. [Conceptual Overview (all entities)](#2-conceptual-overview-all-entities)
 3. [Core Schema](#3-core-schema)
 4. [CourtBook Schema](#4-courtbook-schema)
-5. [SportHub / Teams Schema](#5-sporthub--teams-schema)
+5. [SportHub Schema (Teams, Pickup Matches, Chat)](#5-sporthub-schema-teams-pickup-matches-chat)
 6. [SportArena Schema](#6-sportarena-schema)
 7. [SportIQ Schema](#7-sportiq-schema)
 8. [SportScout AI Schema](#8-sportscout-ai-schema)
 9. [Football Manager Lite Schema](#9-football-manager-lite-schema)
 10. [Integrity Constraints and Business Rules](#10-integrity-constraints-and-business-rules)
 11. [Index Strategy](#11-index-strategy)
-12. [Enumerations](#12-enumerations)
+12. [Enumerations & State Machines](#12-enumerations--state-machines)
 13. [Table Catalogue and Requirement Traceability](#13-table-catalogue-and-requirement-traceability)
 
 ---
@@ -28,33 +28,26 @@
 
 | Topic | Decision |
 |-------|----------|
-| **Table names** | Plural `snake_case` (`users`, `player_profiles`). Football Manager Lite tables use the prefix `fm_` (`fm_clubs`). |
-| **Primary keys** | `id bigint GENERATED ALWAYS AS IDENTITY`. Junction tables with a natural composite key use that composite as PK. |
-| **Foreign keys** | `<singular_table>_id`; always declared with an explicit `ON DELETE` rule (`CASCADE`, `RESTRICT` or `SET NULL`). |
-| **Timestamps** | `created_at` (default `now()`) and `updated_at` as `timestamptz`, stored in UTC. |
-| **Soft delete** | Only where history matters (`users.is_active`, `chat_messages.deleted_at`); otherwise hard delete or status enums. |
-| **Enumerations** | `varchar` + `CHECK` constraint (easier to migrate than native `ENUM`); values listed in [§12](#12-enumerations). |
-| **Money** | `numeric(12,2)` in VND-compatible units; never floating point. |
-| **Text search** | `citext` for case-insensitive `email` and `username`. |
-| **Flexible data** | `jsonb` only for sport-specific or model-generated payloads (`stats`, `attributes`, `data`). |
-| **Normalisation** | Schema is in 3NF; the only intentional denormalisations are `venues.avg_rating`, `standings.*` and `player_ratings.matches_played` (derived, maintained transactionally) for read performance. |
-| **Extensions** | `btree_gist` (booking exclusion constraint), `citext` — installed by `docker/postgres/init/01-extensions.sql`. |
+| **Table names** | Plural `snake_case` (`users`, `player_profiles`, `training_plans`, `clubs`, `club_players`, `lineups`). |
+| **Primary keys** | `id` (`bigIncrements` / `smallIncrements`). Junction tables (`user_roles`, `chat_room_members`) use composite PKs. |
+| **Foreign keys** | `<singular_table>_id`; declared with explicit `ON DELETE` rules (`CASCADE`, `RESTRICT`, or `SET NULL`). |
+| **Timestamps** | Laravel `created_at` / `updated_at` stored in UTC. |
+| **Soft delete** | `users.is_active`, `venues.is_active`, `courts.is_active`, `chat_messages.deleted_at`. |
+| **Enumerations** | `varchar` + PostgreSQL `CHECK` constraints (and Laravel validation rules). |
+| **Flexible data** | `json` columns for `notifications.data`, `scouting_reports.*`, and `lineups.slots`. |
+| **Extensions** | PostgreSQL `citext` and `btree_gist` enabled via `docker/postgres/init/` and core migration. |
 
-**Mermaid notation:** `||` exactly one · `o|` zero or one · `}o` zero or many ·
-`}|` one or many. Key markers: `PK` primary key, `FK` foreign key, `UK` unique.
+**Mermaid notation:** `||` exactly one · `o|` zero or one · `}o` zero or many · `}|` one or many. Key markers: `PK` primary key, `FK` foreign key, `UK` unique.
 
 ---
 
 ## 2. Conceptual Overview (all entities)
 
-Relationships only (attributes are shown in the module diagrams below).
-
 ```mermaid
 erDiagram
     users ||--o{ user_roles : has
     roles ||--o{ user_roles : granted_as
-    users ||--o{ refresh_tokens : owns
-    users ||--o{ player_profiles : has
+    users ||--o| player_profiles : has
     sports ||--o{ player_profiles : of
     player_profiles ||--o{ player_availability : declares
     users ||--o{ notifications : receives
@@ -68,151 +61,123 @@ erDiagram
     sports ||--o{ courts : played_on
     courts ||--o{ bookings : reserved_by
     users ||--o{ bookings : makes
-    bookings ||--o{ payments : paid_by
-    courts ||--o{ court_closures : blocked_by
-    venues ||--o{ venue_reviews : rated_in
-    bookings ||--o| venue_reviews : reviewed_as
 
     sports ||--o{ teams : of
     users ||--o{ teams : captains
     teams ||--o{ team_members : has
     users ||--o{ team_members : is
     teams |o--o| chat_rooms : discusses_in
+    users ||--o{ pickup_matches : hosts
+    sports ||--o{ pickup_matches : of
+    bookings |o--o{ pickup_matches : linked_to
+    pickup_matches ||--o{ match_players : includes
+    pickup_matches ||--o{ pickup_ratings : rated_in
 
     users ||--o{ tournaments : organizes
     sports ||--o{ tournaments : of
     tournaments ||--o{ tournament_teams : receives
     teams ||--o{ tournament_teams : registers
-    tournaments ||--o{ groups : divided_into
-    groups ||--o{ tournament_teams : contains
-    tournaments ||--o{ matches : schedules
-    groups ||--o{ matches : plays
-    teams ||--o{ matches : competes
-    courts |o--o{ matches : hosted_on
-    groups ||--o{ standings : ranks
-    teams ||--o{ standings : positioned
+    tournaments ||--o{ tournament_groups : divided_into
+    tournament_groups ||--o{ group_teams : contains
+    teams ||--o{ group_teams : assigned_to
+    tournaments ||--o{ tournament_matches : schedules
+    tournament_groups |o--o{ tournament_matches : plays
+    courts |o--o{ tournament_matches : hosted_on
+    tournament_matches ||--o{ match_events : records
 
-    matches ||--o{ match_player_stats : records
-    users ||--o{ match_player_stats : performs
-    users ||--o{ player_ratings : rated
-    sports ||--o{ player_ratings : in
-    player_ratings ||--o{ rating_history : changes
-    matches ||--o{ rating_history : causes
+    users ||--o{ performance_metrics : tracks
+    sports |o--o{ performance_metrics : per_sport
+    users ||--o{ workouts : logs
+    sports ||--o{ workouts : of
+    users ||--o{ goals : sets
+    sports ||--o{ goals : of
+    users ||--o{ training_plans : follows
+    goals |o--o{ training_plans : targets
+    training_plans ||--o{ training_plan_details : schedules
+    workouts |o--o| training_plan_details : syncs
 
-    users ||--o{ scouting_reports : writes
-    users ||--o{ scouting_reports : subject_of
-    users ||--o{ scout_watchlists : keeps
-    users ||--o{ scout_watchlists : watched_in
+    users ||--o| athlete_profiles : creates
+    sports ||--o{ benchmarks : defines
+    sports ||--o{ sport_reference_profiles : exemplars_for
+    athlete_profiles ||--o{ scouting_reports : evaluated_in
+    users ||--o{ watchlists : keeps
+    athlete_profiles ||--o{ watchlists : watched_in
 
-    users ||--o| fm_clubs : manages
-    fm_clubs ||--o{ fm_players : employs
-    users |o--o{ fm_players : seeds
-    fm_seasons ||--o{ fm_fixtures : contains
-    fm_clubs ||--o{ fm_fixtures : plays
-    fm_fixtures ||--o{ fm_lineups : sets
-    fm_players ||--o{ fm_lineups : selected_in
+    users ||--o{ clubs : owns
+    clubs ||--o{ club_players : employs
+    users |o--o{ club_players : imported_from
+    clubs ||--o{ lineups : configures
 ```
 
 ---
 
 ## 3. Core Schema
 
-Tables: `users`, `roles`, `user_roles`, `refresh_tokens`, `sports`,
-`player_profiles`, `player_availability`, `notifications`, `chat_rooms`,
-`chat_room_members`, `chat_messages`.
+Tables: `roles`, `users`, `user_roles`, `sports`, `notifications`, `chat_rooms`, `chat_room_members`, `chat_messages`.
 
 ```mermaid
 erDiagram
-    users {
-        bigint id PK
-        citext email UK "login identifier"
-        citext username UK
-        varchar password_hash "bcrypt or argon2"
-        varchar full_name
-        varchar phone
-        varchar avatar_url
-        date date_of_birth
-        boolean is_active "false = disabled"
-        boolean allow_scouting "opt-in for SportScout AI"
-        timestamptz last_login_at
-        timestamptz created_at
-        timestamptz updated_at
-    }
     roles {
         smallint id PK
         varchar name UK "admin player venue_owner organizer coach"
         varchar description
     }
+    users {
+        bigint id PK
+        varchar email UK
+        varchar username UK
+        varchar password_hash
+        varchar full_name
+        varchar phone
+        varchar avatar_url
+        date date_of_birth
+        boolean is_active
+        boolean allow_scouting
+        timestamp last_login_at
+        timestamp created_at
+        timestamp updated_at
+    }
     user_roles {
         bigint user_id PK, FK
         smallint role_id PK, FK
-        timestamptz assigned_at
-        bigint assigned_by FK "admin who granted"
-    }
-    refresh_tokens {
-        bigint id PK
-        bigint user_id FK
-        varchar token_hash UK "SHA-256 of token"
-        timestamptz expires_at
-        timestamptz revoked_at
-        timestamptz created_at
+        timestamp assigned_at
+        bigint assigned_by FK
     }
     sports {
         smallint id PK
         varchar name UK
         varchar slug UK
-        varchar description
         varchar icon_url
+        varchar description
         boolean is_active
-    }
-    player_profiles {
-        bigint id PK
-        bigint user_id FK
-        smallint sport_id FK
-        varchar position
-        varchar skill_level "beginner intermediate advanced pro"
-        varchar preferred_side "left right both"
-        smallint height_cm
-        smallint weight_kg
-        varchar city
-        text bio
-        boolean is_visible
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    player_availability {
-        bigint id PK
-        bigint player_profile_id FK
-        smallint day_of_week "1 Monday to 7 Sunday"
-        time start_time
-        time end_time
-        timestamptz created_at
+        timestamp created_at
+        timestamp updated_at
     }
     notifications {
         bigint id PK
         bigint user_id FK
-        varchar type "booking_confirmed registration_approved ..."
+        varchar type
         varchar title
         text body
-        jsonb data "deep-link payload"
+        json data
         boolean is_read
-        timestamptz read_at
-        timestamptz created_at
+        timestamp read_at
+        timestamp created_at
     }
     chat_rooms {
         bigint id PK
         varchar type "direct team tournament"
         varchar name
-        bigint team_id FK "nullable"
-        bigint tournament_id FK "nullable"
+        bigint team_id UK, FK
+        bigint tournament_id UK, FK
         bigint created_by FK
-        timestamptz created_at
+        timestamp created_at
     }
     chat_room_members {
         bigint room_id PK, FK
         bigint user_id PK, FK
-        timestamptz joined_at
-        timestamptz last_read_at
+        timestamp joined_at
+        timestamp last_read_at
     }
     chat_messages {
         bigint id PK
@@ -220,40 +185,26 @@ erDiagram
         bigint sender_id FK
         text content
         varchar message_type "text image system"
-        timestamptz created_at
-        timestamptz edited_at
-        timestamptz deleted_at
+        timestamp created_at
+        timestamp edited_at
+        timestamp deleted_at
     }
 
     users ||--o{ user_roles : has
     roles ||--o{ user_roles : granted_as
-    users ||--o{ refresh_tokens : owns
-    users ||--o{ player_profiles : has
-    sports ||--o{ player_profiles : of
-    player_profiles ||--o{ player_availability : declares
     users ||--o{ notifications : receives
+    users ||--o{ chat_rooms : creates
     chat_rooms ||--o{ chat_room_members : contains
     users ||--o{ chat_room_members : joins
     chat_rooms ||--o{ chat_messages : holds
     users ||--o{ chat_messages : sends
-    users ||--o{ chat_rooms : creates
 ```
-
-**Notes**
-
-- `user_roles` implements the many-to-many between `users` and `roles` so one
-  person can be both `player` and `coach`. The `roles` table is seeded with the
-  five roles of the SRS and is read-mostly.
-- `player_profiles` has `UNIQUE (user_id, sport_id)`: one profile per user and sport.
-- `player_availability` has `CHECK (end_time > start_time)` and `CHECK (day_of_week BETWEEN 1 AND 7)`.
-- `chat_rooms` has `CHECK` that `team` rooms carry `team_id`, `tournament` rooms carry `tournament_id`, `direct` rooms carry neither. `team_id` and `tournament_id` are `UNIQUE` (at most one room each).
-- `chat_rooms.team_id` / `tournament_id` foreign keys point to `teams` and `tournaments` (shown in §5–6; omitted here to keep the diagram readable).
 
 ---
 
 ## 4. CourtBook Schema
 
-Tables: `venues`, `courts`, `court_closures`, `bookings`, `payments`, `venue_reviews`.
+Tables: `venues`, `courts`, `bookings`.
 
 ```mermaid
 erDiagram
@@ -265,106 +216,62 @@ erDiagram
     }
     venues {
         bigint id PK
-        bigint owner_id FK "role venue_owner"
+        bigint owner_id FK "users.id"
         varchar name
         text description
         varchar address
         varchar city
         varchar district
-        numeric latitude
-        numeric longitude
+        decimal latitude
+        decimal longitude
         varchar phone
         time open_time
         time close_time
-        varchar status "pending approved rejected suspended"
-        varchar rejection_reason
-        numeric avg_rating "denormalised"
-        integer review_count "denormalised"
-        timestamptz created_at
-        timestamptz updated_at
+        boolean is_active
+        timestamp created_at
+        timestamp updated_at
     }
     courts {
         bigint id PK
         bigint venue_id FK
         smallint sport_id FK
         varchar name
-        varchar surface_type "grass turf wood hard"
-        smallint capacity "players"
-        numeric hourly_price
+        varchar surface_type
+        boolean has_lighting
+        decimal price_per_slot
+        integer slot_duration_minutes
         boolean is_active
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    court_closures {
-        bigint id PK
-        bigint court_id FK
-        timestamptz start_time
-        timestamptz end_time
-        varchar reason
-        bigint created_by FK
-        timestamptz created_at
+        timestamp created_at
+        timestamp updated_at
     }
     bookings {
         bigint id PK
-        varchar booking_code UK "human-readable"
         bigint court_id FK
         bigint user_id FK
-        timestamptz start_time
-        timestamptz end_time
-        numeric total_price
-        varchar status "pending confirmed cancelled completed expired"
-        timestamptz expires_at "payment hold deadline"
-        varchar note
-        timestamptz cancelled_at
-        varchar cancel_reason
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    payments {
-        bigint id PK
-        bigint booking_id FK
-        numeric amount
-        varchar method "card ewallet cash"
-        varchar status "initiated succeeded failed refunded"
-        varchar transaction_ref UK
-        timestamptz paid_at
-        timestamptz created_at
-    }
-    venue_reviews {
-        bigint id PK
-        bigint venue_id FK
-        bigint user_id FK
-        bigint booking_id FK "UK - one review per booking"
-        smallint rating "1 to 5"
-        text comment
-        timestamptz created_at
+        date booking_date
+        time time_slot
+        integer duration_slots
+        varchar status "confirmed cancelled completed pending"
+        decimal total_price
+        text notes
+        timestamp created_at
+        timestamp updated_at
     }
 
     users ||--o{ venues : owns
     venues ||--o{ courts : contains
     sports ||--o{ courts : played_on
-    courts ||--o{ court_closures : blocked_by
     courts ||--o{ bookings : reserved_by
     users ||--o{ bookings : makes
-    bookings ||--o{ payments : paid_by
-    venues ||--o{ venue_reviews : rated_in
-    users ||--o{ venue_reviews : writes
-    bookings ||--o| venue_reviews : reviewed_as
 ```
 
-**Notes**
-
-- `bookings.start_time`/`end_time` are half-open: the interval is `[start_time, end_time)`, so back-to-back bookings (10:00–11:00 and 11:00–12:00) are allowed.
-- **Double-booking prevention** is enforced by an exclusion constraint (see [§10.1](#101-no-overlapping-bookings-double-booking-prevention)).
-- `court_closures` have their own exclusion constraint so closures cannot overlap each other; overlap between a closure and bookings is checked in the service layer inside the booking transaction.
-- `venues`: `CHECK (close_time > open_time)`; `courts`: `CHECK (hourly_price >= 0)`.
-- `venue_reviews`: `UNIQUE (booking_id)`, `CHECK (rating BETWEEN 1 AND 5)`.
+**Double-booking prevention:** `uq_bookings_court_date_slot` is a partial unique index on `(court_id, booking_date, time_slot) WHERE status IN ('confirmed', 'completed')` (PostgreSQL and SQLite). Cancelling a booking changes `status` to `'cancelled'`, immediately freeing the slot for rebooking.
 
 ---
 
-## 5. SportHub / Teams Schema
+## 5. SportHub Schema (Teams, Pickup Matches, Chat)
 
-Tables: `teams`, `team_members` (player profile and chat tables are in §3).
+Tables: `player_profiles`, `player_availability`, `teams`, `team_members`, `pickup_matches`, `match_players`, `pickup_ratings`.
 
 ```mermaid
 erDiagram
@@ -374,55 +281,116 @@ erDiagram
     sports {
         smallint id PK
     }
+    bookings {
+        bigint id PK
+    }
+    chat_rooms {
+        bigint id PK
+    }
+    player_profiles {
+        bigint id PK
+        bigint user_id UK, FK
+        smallint sport_id FK
+        varchar skill_level "beginner intermediate advanced pro"
+        varchar position
+        varchar city
+        varchar bio
+        boolean is_visible
+        timestamp created_at
+        timestamp updated_at
+    }
+    player_availability {
+        bigint id PK
+        bigint player_profile_id FK
+        tinyint day_of_week "1=Mon .. 7=Sun"
+        time start_time
+        time end_time
+        timestamp created_at
+        timestamp updated_at
+    }
     teams {
         bigint id PK
-        smallint sport_id FK
         varchar name
+        varchar slug UK
+        smallint sport_id FK
+        bigint captain_id FK
+        text description
         varchar logo_url
         varchar city
-        text description
-        bigint captain_id FK "users.id"
-        bigint coach_id FK "users.id - nullable"
         boolean is_active
-        timestamptz created_at
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
     }
     team_members {
         bigint id PK
         bigint team_id FK
         bigint user_id FK
-        varchar status "invited active declined left removed"
-        varchar position
-        smallint jersey_number
-        bigint invited_by FK
-        timestamptz joined_at
-        timestamptz created_at
-        timestamptz updated_at
+        varchar role "captain member"
+        timestamp created_at
+        timestamp updated_at
     }
-    chat_rooms {
+    pickup_matches {
         bigint id PK
-        bigint team_id FK
+        bigint host_id FK
+        smallint sport_id FK
+        varchar title
+        text description
+        varchar area
+        varchar location_detail
+        decimal latitude
+        decimal longitude
+        date match_date
+        time time_slot
+        integer duration_minutes
+        integer max_players
+        varchar skill_level
+        varchar status "open full ongoing completed cancelled"
+        bigint chat_room_id FK
+        bigint booking_id FK "nullable CourtBook link"
+        timestamp created_at
+        timestamp updated_at
+    }
+    match_players {
+        bigint id PK
+        bigint match_id FK
+        bigint user_id FK
+        varchar status "joined left removed"
+        boolean attended
+        timestamp joined_at
+    }
+    pickup_ratings {
+        bigint id PK
+        bigint match_id FK
+        bigint rater_id FK
+        bigint rated_user_id FK
+        tinyint skill_score "1..5"
+        tinyint punctuality_score "1..5"
+        text comment
+        timestamp created_at
     }
 
+    users ||--o| player_profiles : has
+    sports ||--o{ player_profiles : of
+    player_profiles ||--o{ player_availability : declares
     sports ||--o{ teams : of
     users ||--o{ teams : captains
-    users |o--o{ teams : coaches
     teams ||--o{ team_members : has
-    users ||--o{ team_members : is
-    teams |o--o| chat_rooms : discusses_in
+    users ||--o{ team_members : belongs_to
+    users ||--o{ pickup_matches : hosts
+    sports ||--o{ pickup_matches : of
+    chat_rooms |o--o{ pickup_matches : discusses
+    bookings |o--o{ pickup_matches : linked_to
+    pickup_matches ||--o{ match_players : includes
+    users ||--o{ match_players : joins
+    pickup_matches ||--o{ pickup_ratings : rated_in
+    users ||--o{ pickup_ratings : rates
 ```
-
-**Notes**
-
-- `teams`: `UNIQUE (sport_id, name)`.
-- `team_members`: `UNIQUE (team_id, user_id)`; partial unique index `(team_id, jersey_number) WHERE status = 'active'`.
-- The captain is also inserted as an `active` member; service logic keeps `teams.captain_id` and membership consistent (captain cannot leave without transferring).
 
 ---
 
 ## 6. SportArena Schema
 
-Tables: `tournaments`, `tournament_teams`, `groups`, `matches`, `standings`.
+Tables: `tournaments`, `tournament_teams`, `tournament_groups`, `group_teams`, `tournament_matches`, `match_events`.
 
 ```mermaid
 erDiagram
@@ -437,106 +405,94 @@ erDiagram
     }
     tournaments {
         bigint id PK
-        bigint organizer_id FK "role organizer"
-        smallint sport_id FK
         varchar name
+        varchar slug UK
+        smallint sport_id FK
+        bigint organizer_id FK
+        varchar format "round_robin single_elimination double_elimination group_stage"
+        varchar status "draft open registration_closed ongoing completed cancelled"
         text description
-        varchar format "round_robin knockout group_knockout"
-        varchar location
-        timestamptz registration_start
-        timestamptz registration_end
+        varchar city
+        integer max_teams
+        integer min_teams
+        date registration_deadline
         date start_date
         date end_date
-        smallint max_teams
-        smallint min_players_per_team
-        numeric entry_fee
-        varchar status "draft open closed ongoing completed cancelled"
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    groups {
-        bigint id PK
-        bigint tournament_id FK
-        varchar name "A B C ..."
-        timestamptz created_at
+        decimal entry_fee
+        varchar prize_description
+        timestamp created_at
+        timestamp updated_at
     }
     tournament_teams {
         bigint id PK
         bigint tournament_id FK
         bigint team_id FK
-        bigint group_id FK "nullable until draw"
-        varchar status "pending approved rejected withdrawn"
-        bigint registered_by FK "captain"
-        bigint reviewed_by FK "organizer - nullable"
-        timestamptz reviewed_at
-        varchar reject_reason
-        smallint seed
-        timestamptz registered_at
-        timestamptz updated_at
+        varchar status "pending approved rejected"
+        bigint approved_by FK
+        timestamp approved_at
+        timestamp created_at
+        timestamp updated_at
     }
-    matches {
+    tournament_groups {
         bigint id PK
         bigint tournament_id FK
-        bigint group_id FK "nullable for knockout"
-        varchar stage "group round_of_16 quarter semi final"
-        smallint round_number
-        bigint home_team_id FK
-        bigint away_team_id FK
-        bigint court_id FK "nullable - CourtBook link"
-        timestamptz scheduled_at
-        smallint home_score
-        smallint away_score
-        smallint home_penalty
-        smallint away_penalty
-        bigint winner_team_id FK "nullable"
-        varchar status "scheduled live finished postponed cancelled"
-        timestamptz created_at
-        timestamptz updated_at
+        varchar name
+        timestamp created_at
+        timestamp updated_at
     }
-    standings {
+    group_teams {
         bigint id PK
-        bigint tournament_id FK
         bigint group_id FK
         bigint team_id FK
-        smallint played
-        smallint won
-        smallint drawn
-        smallint lost
-        smallint goals_for
-        smallint goals_against
-        smallint points
-        timestamptz updated_at
+    }
+    tournament_matches {
+        bigint id PK
+        bigint tournament_id FK
+        bigint group_id FK "nullable"
+        bigint home_team_id FK
+        bigint away_team_id FK
+        bigint court_id FK "nullable"
+        date match_date
+        time time_slot
+        integer home_score
+        integer away_score
+        varchar status "scheduled ongoing completed cancelled postponed"
+        timestamp created_at
+        timestamp updated_at
+    }
+    match_events {
+        bigint id PK
+        bigint match_id FK
+        bigint player_id FK "nullable"
+        bigint team_id FK
+        varchar event_type "goal assist yellow_card red_card own_goal"
+        smallint minute
+        varchar notes
+        timestamp created_at
     }
 
     users ||--o{ tournaments : organizes
-    tournaments ||--o{ groups : divided_into
     tournaments ||--o{ tournament_teams : receives
     teams ||--o{ tournament_teams : registers
-    groups |o--o{ tournament_teams : contains
-    users ||--o{ tournament_teams : registers_by
-    tournaments ||--o{ matches : schedules
-    groups |o--o{ matches : plays
-    teams ||--o{ matches : home_or_away
-    courts |o--o{ matches : hosted_on
-    groups ||--o{ standings : ranks
-    teams ||--o{ standings : positioned
-    tournaments ||--o{ standings : summarises
+    tournaments ||--o{ tournament_groups : divided_into
+    tournament_groups ||--o{ group_teams : contains
+    teams ||--o{ group_teams : assigned_to
+    tournaments ||--o{ tournament_matches : schedules
+    tournament_groups |o--o{ tournament_matches : groups
+    teams ||--o{ tournament_matches : competes
+    courts |o--o{ tournament_matches : hosted_on
+    tournament_matches ||--o{ match_events : records
 ```
 
-**Notes**
-
-- `tournament_teams`: `UNIQUE (tournament_id, team_id)`. The *registration approval workflow* is the `status` column: `pending → approved | rejected`, and `withdrawn` from `pending`/`approved`.
-- `groups`: `UNIQUE (tournament_id, name)`.
-- `standings`: `UNIQUE (group_id, team_id)`; ranking = `points DESC, goal_difference DESC, goals_for DESC`.
-- `matches`: `CHECK (home_team_id <> away_team_id)`; scores are `NULL` until `finished`.
-- `tournaments`: `CHECK (registration_end > registration_start)`, `CHECK (start_date >= registration_end::date)`, `CHECK (max_teams >= 2)`.
-- Capacity rule (`approved` count ≤ `max_teams`) is enforced in the approval transaction under a row lock on the tournament (see [§10.3](#103-tournament-capacity)).
+**Notes:**
+- `uq_tournament_matches_court_date_slot` enforces that no two `tournament_matches` share `(court_id, match_date, time_slot)` when those columns are non-null.
+- Tournament standings and top scorers are computed dynamically from `tournament_matches` and `match_events` by `TournamentController::standings()` and `TournamentController::topScorers()`.
 
 ---
 
 ## 7. SportIQ Schema
 
-Tables: `match_player_stats`, `player_ratings`, `rating_history`.
+Tables: `performance_metrics`, `workouts`, `goals`, `training_plans`, `training_plan_details`.
 
 ```mermaid
 erDiagram
@@ -546,67 +502,94 @@ erDiagram
     sports {
         smallint id PK
     }
-    matches {
+    performance_metrics {
         bigint id PK
+        bigint user_id FK
+        smallint sport_id FK "nullable - NULL means overall row"
+        integer matches_played
+        integer wins
+        integer goals_or_points
+        float avg_pace_min_per_km
+        float weekly_distance_km
+        integer elo_rating "default 1000"
+        timestamp updated_at
     }
-    teams {
-        bigint id PK
-    }
-    match_player_stats {
-        bigint id PK
-        bigint match_id FK
-        bigint user_id FK "player"
-        bigint team_id FK
-        smallint minutes_played
-        smallint points_scored "goals or points"
-        smallint assists
-        smallint yellow_cards
-        smallint red_cards
-        numeric performance_score "0 to 10"
-        jsonb stats "sport-specific metrics"
-        bigint recorded_by FK
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    player_ratings {
+    workouts {
         bigint id PK
         bigint user_id FK
         smallint sport_id FK
-        integer rating_value "Elo - default 1000"
-        integer matches_played
-        timestamptz updated_at
+        date workout_date
+        varchar workout_type "easy long interval strength match"
+        integer duration_minutes
+        float distance_km
+        integer calories
+        integer avg_heart_rate
+        text notes
+        timestamp created_at
+        timestamp updated_at
     }
-    rating_history {
+    goals {
         bigint id PK
-        bigint player_rating_id FK
-        bigint match_id FK
-        integer old_rating
-        integer new_rating
-        integer delta
-        timestamptz created_at
+        bigint user_id FK
+        smallint sport_id FK
+        varchar title
+        varchar target_metric "distance_km target_pace weekly_sessions target_time_min"
+        float current_value
+        float target_value
+        date deadline
+        varchar status "active completed expired"
+        timestamp created_at
+        timestamp updated_at
+    }
+    training_plans {
+        bigint id PK
+        bigint user_id FK
+        smallint sport_id FK
+        bigint goal_id FK "nullable"
+        varchar goal_description
+        date start_date
+        date end_date
+        tinyint total_weeks "1..52"
+        text ai_explanation
+        varchar status "active completed paused archived"
+        timestamp created_at
+        timestamp updated_at
+    }
+    training_plan_details {
+        bigint id PK
+        bigint training_plan_id FK
+        tinyint week_number
+        tinyint day_of_week "1..7"
+        varchar session_type "easy long interval rest"
+        float target_distance_km
+        integer target_duration_min
+        float target_pace
+        text instructions
+        boolean is_completed
+        timestamp completed_at
+        bigint workout_id FK "nullable"
+        timestamp created_at
+        timestamp updated_at
     }
 
-    matches ||--o{ match_player_stats : records
-    users ||--o{ match_player_stats : performs
-    teams ||--o{ match_player_stats : for_team
-    users ||--o{ player_ratings : rated
-    sports ||--o{ player_ratings : in
-    player_ratings ||--o{ rating_history : changes
-    matches ||--o{ rating_history : causes
+    users ||--o{ performance_metrics : tracks
+    sports |o--o{ performance_metrics : per_sport
+    users ||--o{ workouts : logs
+    sports ||--o{ workouts : of
+    users ||--o{ goals : sets
+    sports ||--o{ goals : of
+    users ||--o{ training_plans : owns
+    sports ||--o{ training_plans : of
+    goals |o--o{ training_plans : linked_to
+    training_plans ||--o{ training_plan_details : contains
+    workouts |o--o| training_plan_details : synced_with
 ```
-
-**Notes**
-
-- `match_player_stats`: `UNIQUE (match_id, user_id)`; `CHECK (minutes_played >= 0)`.
-- `player_ratings`: `UNIQUE (user_id, sport_id)`.
-- `rating_history`: `UNIQUE (player_rating_id, match_id)` makes the Elo update **idempotent** (re-processing a match cannot double-apply).
-- `rating_history.delta = new_rating - old_rating` (`CHECK`).
 
 ---
 
 ## 8. SportScout AI Schema
 
-Tables: `scouting_reports`, `scout_watchlists`.
+Tables: `athlete_profiles`, `benchmarks`, `scouting_reports`, `watchlists`, `sport_reference_profiles`.
 
 ```mermaid
 erDiagram
@@ -616,212 +599,150 @@ erDiagram
     sports {
         smallint id PK
     }
+    athlete_profiles {
+        bigint id PK
+        bigint user_id UK, FK
+        tinyint age
+        varchar gender
+        float height_cm
+        float weight_kg
+        float sprint_100m_sec
+        float run_5km_min
+        float vertical_jump_cm
+        float agility_sec
+        tinyint endurance_level "1..10"
+        timestamp created_at
+        timestamp updated_at
+    }
+    benchmarks {
+        bigint id PK
+        smallint sport_id FK
+        varchar metric_name
+        float mean_value
+        float std_dev
+        float weight
+        boolean lower_is_better
+        timestamp created_at
+        timestamp updated_at
+    }
     scouting_reports {
         bigint id PK
-        bigint coach_id FK "report author"
-        bigint player_id FK "subject - users.id"
-        smallint sport_id FK
-        numeric ai_score "0 to 100"
-        jsonb attributes "pace shooting passing ..."
-        jsonb top_factors "explanation of score"
-        text summary
-        varchar model_version
-        integer matches_considered
-        timestamptz generated_at
+        bigint athlete_profile_id FK
+        float overall_score "0..100"
+        json percentile_breakdown
+        json strengths
+        json weaknesses
+        json recommended_sports
+        timestamp created_at
+        timestamp updated_at
     }
-    scout_watchlists {
+    watchlists {
         bigint id PK
         bigint coach_id FK
-        bigint player_id FK "users.id"
-        smallint sport_id FK
+        bigint athlete_profile_id FK
         text notes
-        timestamptz created_at
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
+    }
+    sport_reference_profiles {
+        bigint id PK
+        smallint sport_id FK
+        float height_cm
+        float weight_kg
+        float sprint_100m_sec
+        float run_5km_min
+        float vertical_jump_cm
+        float agility_sec
+        float endurance_level
+        timestamp created_at
+        timestamp updated_at
     }
 
-    users ||--o{ scouting_reports : writes
-    users ||--o{ scouting_reports : subject_of
-    sports ||--o{ scouting_reports : in
-    users ||--o{ scout_watchlists : keeps
-    users ||--o{ scout_watchlists : watched_in
-    sports ||--o{ scout_watchlists : in
+    users ||--o| athlete_profiles : creates
+    athlete_profiles ||--o{ scouting_reports : evaluated_in
+    users ||--o{ watchlists : manages
+    athlete_profiles ||--o{ watchlists : bookmarked_in
+    sports ||--o{ benchmarks : defines
+    sports ||--o{ sport_reference_profiles : exemplars
 ```
-
-**Notes**
-
-- `scout_watchlists`: `UNIQUE (coach_id, player_id, sport_id)`.
-- `scouting_reports`: `CHECK (ai_score BETWEEN 0 AND 100)`, `CHECK (coach_id <> player_id)`. Reports are **immutable** snapshots (re-scoring creates a new row) so that history and model version are auditable.
-- A report may only be created if the subject has `users.allow_scouting = true` and enough `match_player_stats`.
 
 ---
 
 ## 9. Football Manager Lite Schema
 
-Tables: `fm_clubs`, `fm_players`, `fm_seasons`, `fm_fixtures`, `fm_lineups`.
+Tables: `clubs`, `club_players`, `lineups`.
 
 ```mermaid
 erDiagram
     users {
         bigint id PK
     }
-    fm_clubs {
+    clubs {
         bigint id PK
-        bigint user_id FK "UK - one club per manager"
-        varchar name UK
-        varchar crest_url
-        numeric budget
-        varchar default_formation "4-4-2"
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    fm_players {
-        bigint id PK
-        bigint club_id FK "nullable - free agent"
-        bigint source_user_id FK "nullable - seeded from real player"
+        bigint owner_id FK "users.id"
         varchar name
-        varchar position "GK DF MF FW"
-        smallint age
-        smallint pace
-        smallint shooting
-        smallint passing
-        smallint defending
-        smallint stamina
-        smallint overall "derived 1 to 99"
-        numeric market_value
-        timestamptz created_at
-        timestamptz updated_at
+        varchar short_name "2..5 chars"
+        varchar formation "4-3-3 4-4-2 3-5-2 4-2-3-1"
+        varchar tactical_style "balanced possession counter pressing defensive"
+        timestamp created_at
+        timestamp updated_at
     }
-    fm_seasons {
+    club_players {
         bigint id PK
-        varchar name UK
-        varchar status "upcoming active finished"
-        date start_date
-        date end_date
-        timestamptz created_at
-    }
-    fm_fixtures {
-        bigint id PK
-        bigint season_id FK
-        smallint round_number
-        bigint home_club_id FK
-        bigint away_club_id FK
-        smallint home_goals
-        smallint away_goals
-        varchar status "scheduled played"
-        bigint random_seed "reproducible simulation"
-        jsonb events "goals cards minutes"
-        timestamptz simulated_at
-        timestamptz created_at
-    }
-    fm_lineups {
-        bigint id PK
-        bigint fixture_id FK
         bigint club_id FK
-        bigint player_id FK
-        varchar slot_position "e.g. LB CM ST"
-        boolean is_starter
-        timestamptz created_at
+        bigint user_id FK "nullable - imported from SportArena"
+        varchar name
+        tinyint jersey_number
+        varchar position "GK CB LB RB CDM CM CAM LW RW ST"
+        tinyint pace "1..99"
+        tinyint shooting "1..99"
+        tinyint passing "1..99"
+        tinyint defending "1..99"
+        tinyint physical "1..99"
+        tinyint overall_rating "derived"
+        timestamp created_at
+        timestamp updated_at
+    }
+    lineups {
+        bigint id PK
+        bigint club_id FK
+        varchar name
+        varchar formation
+        json slots "11-slot map 0..10 to club_player_id"
+        boolean is_active
+        timestamp created_at
+        timestamp updated_at
     }
 
-    users ||--o| fm_clubs : manages
-    fm_clubs |o--o{ fm_players : employs
-    users |o--o{ fm_players : seeds
-    fm_seasons ||--o{ fm_fixtures : contains
-    fm_clubs ||--o{ fm_fixtures : home
-    fm_clubs ||--o{ fm_fixtures : away
-    fm_fixtures ||--o{ fm_lineups : sets
-    fm_clubs ||--o{ fm_lineups : fielded_by
-    fm_players ||--o{ fm_lineups : selected_in
+    users ||--o{ clubs : owns
+    clubs ||--o{ club_players : employs
+    users |o--o{ club_players : imported_from
+    clubs ||--o{ lineups : configures
 ```
-
-**Notes**
-
-- `fm_players`: `CHECK` that each attribute and `overall` is between 1 and 99.
-- `fm_fixtures`: `CHECK (home_club_id <> away_club_id)`, `UNIQUE (season_id, round_number, home_club_id)`.
-- `fm_lineups`: `UNIQUE (fixture_id, player_id)`; exactly 11 starters per club and fixture is validated in the service layer (a deferred constraint trigger may be added later).
-- The league table is **derived** from `fm_fixtures` (view/query) — no stored table is needed.
-- `fm_players.source_user_id` links to a real player only when that player has `allow_scouting = true` (consent reuse).
 
 ---
 
 ## 10. Integrity Constraints and Business Rules
 
-### 10.1 No overlapping bookings (double-booking prevention)
-
-The guarantee is delegated to PostgreSQL so that it holds under **any**
-concurrency level and regardless of which code path writes the row.
-
-```sql
--- Requires: CREATE EXTENSION btree_gist;
-ALTER TABLE bookings
-  ADD CONSTRAINT ex_bookings_no_overlap
-  EXCLUDE USING gist (
-      court_id WITH =,
-      tstzrange(start_time, end_time, '[)') WITH &&
-  )
-  WHERE (status IN ('pending', 'confirmed'));
-
-ALTER TABLE bookings
-  ADD CONSTRAINT ck_bookings_time_order CHECK (end_time > start_time);
-```
-
-How it works:
-
-- Two rows conflict when they have the **same `court_id`** *and* their time ranges **overlap** (`&&`).
-- The `WHERE` clause makes only `pending` and `confirmed` rows "active"; `cancelled`, `expired` and `completed` rows never block a slot, so cancelling or expiring a booking frees it automatically.
-- `'[)'` (closed start, open end) allows adjacent bookings.
-- A conflicting `INSERT`/`UPDATE` raises SQLSTATE `23P01` (`exclusion_violation`), which the API maps to **HTTP 409** `{ "detail": "Time slot is already booked" }`.
-- Of two simultaneous transactions inserting overlapping rows, one commits and the other fails — no check-then-insert race window exists.
-
-### 10.2 Other key constraints
-
 | Table | Constraint | Purpose |
 |-------|-----------|---------|
-| `users` | `UNIQUE (email)`, `UNIQUE (username)` (citext) | Case-insensitive identity |
+| `users` | `UNIQUE (email)`, `UNIQUE (username)` | Unique user identity |
 | `user_roles` | `PRIMARY KEY (user_id, role_id)` | No duplicate role grants |
-| `player_profiles` | `UNIQUE (user_id, sport_id)` | One profile per sport |
-| `bookings` | `ex_bookings_no_overlap`, `ck_bookings_time_order`, `UNIQUE (booking_code)` | Integrity of reservations |
-| `court_closures` | `EXCLUDE USING gist (court_id WITH =, tstzrange(start_time,end_time,'[)') WITH &&)` | Closures cannot overlap |
-| `venue_reviews` | `UNIQUE (booking_id)`, `CHECK (rating BETWEEN 1 AND 5)` | One review per booking |
-| `teams` | `UNIQUE (sport_id, name)` | No duplicate team names per sport |
-| `team_members` | `UNIQUE (team_id, user_id)` | Single membership row per player and team |
-| `tournament_teams` | `UNIQUE (tournament_id, team_id)` | A team registers once per tournament |
-| `groups` | `UNIQUE (tournament_id, name)` | Unique group labels |
-| `matches` | `CHECK (home_team_id <> away_team_id)` | A team cannot play itself |
-| `match_player_stats` | `UNIQUE (match_id, user_id)` | One stat line per player and match |
-| `rating_history` | `UNIQUE (player_rating_id, match_id)` | Idempotent Elo updates |
-| `scout_watchlists` | `UNIQUE (coach_id, player_id, sport_id)` | No duplicate watch entries |
-| `fm_clubs` | `UNIQUE (user_id)` | One club per user |
-
-### 10.3 Tournament capacity
-
-`approved` registrations ≤ `tournaments.max_teams` is checked while holding a
-row lock on the tournament:
-
-```sql
-BEGIN;
-SELECT max_teams FROM tournaments WHERE id = :tid FOR UPDATE;   -- serialises approvals
-SELECT count(*) FROM tournament_teams
- WHERE tournament_id = :tid AND status = 'approved';            -- compare with max_teams
-UPDATE tournament_teams SET status = 'approved', reviewed_by = :uid, reviewed_at = now()
- WHERE id = :rid AND status = 'pending';
-COMMIT;
-```
-
-### 10.4 Referential actions
-
-| Relationship | `ON DELETE` | Rationale |
-|--------------|-------------|-----------|
-| `user_roles.user_id`, `refresh_tokens.user_id`, `notifications.user_id` | `CASCADE` | Dependent data has no meaning without the user |
-| `player_availability.player_profile_id` | `CASCADE` | Owned by the profile |
-| `courts.venue_id` | `RESTRICT` | Venue with courts cannot be deleted — deactivate instead |
-| `bookings.court_id`, `bookings.user_id` | `RESTRICT` | Preserve financial and historical records |
-| `payments.booking_id` | `RESTRICT` | Audit trail |
-| `team_members.team_id` | `CASCADE` | Membership belongs to the team |
-| `tournament_teams.team_id`, `matches.*_team_id` | `RESTRICT` | Keep tournament history intact |
-| `matches.court_id`, `tournament_teams.group_id` | `SET NULL` | Optional links |
-| `chat_messages.room_id` | `CASCADE` | Messages belong to the room |
-| `fm_players.club_id` | `SET NULL` | Player becomes a free agent |
+| `player_profiles` | `UNIQUE (user_id)` | One primary player profile per user |
+| `player_availability` | `CHECK (day_of_week BETWEEN 1 AND 7)`, `CHECK (end_time > start_time)` | Valid weekly availability window |
+| `bookings` | `uq_bookings_court_date_slot` partial unique index `WHERE status IN ('confirmed', 'completed')` | **Strict double-booking prevention** |
+| `team_members` | `UNIQUE (team_id, user_id)` | Single membership per player and team |
+| `tournament_teams` | `UNIQUE (tournament_id, team_id)` | One registration per team per tournament |
+| `group_teams` | `UNIQUE (group_id, team_id)` | No duplicate team in a group |
+| `tournament_matches` | `uq_tournament_matches_court_date_slot` partial unique index | No court double-booking across tournament matches |
+| `match_players` | `UNIQUE (match_id, user_id)` | Single participation row per player per match |
+| `pickup_ratings` | `UNIQUE (match_id, rater_id, rated_user_id)`, `CHECK (rater_id != rated_user_id)` | One rating per pair per match, no self-rating |
+| `performance_metrics` | `uq_performance_metrics_user_sport` + `uq_performance_metrics_user_overall` (`WHERE sport_id IS NULL`) | One row per `(user, sport)` and one overall row |
+| `training_plan_details` | `uq_plan_week_day` on `(training_plan_id, week_number, day_of_week)` | One session per plan day |
+| `athlete_profiles` | `UNIQUE (user_id)` | One athlete scouting profile per user |
+| `benchmarks` | `UNIQUE (sport_id, metric_name)`, `CHECK (std_dev > 0)` | Valid sport benchmark distributions |
+| `watchlists` | `UNIQUE (coach_id, athlete_profile_id)` | No duplicate watchlist entries |
+| `club_players` | `UNIQUE (club_id, jersey_number)` | Unique squad jersey number within a club |
 
 ---
 
@@ -829,26 +750,22 @@ COMMIT;
 
 | Table | Index | Supports |
 |-------|-------|----------|
-| `users` | `uq_users_email`, `uq_users_username` (unique, citext) | Login, uniqueness |
-| `refresh_tokens` | `ix_refresh_tokens_user_id`, `uq_refresh_tokens_token_hash` | Rotation and revocation |
-| `venues` | `ix_venues_city_status (city, status)` | FR-CB-04 search |
-| `courts` | `ix_courts_venue_id`, `ix_courts_sport_id` | Venue pages, sport filter |
-| `bookings` | GiST index created by `ex_bookings_no_overlap`; `ix_bookings_user_id_start_time`; `ix_bookings_court_id_start_time`; partial `ix_bookings_pending_expires_at (expires_at) WHERE status = 'pending'` | Overlap check, "my bookings", calendar, expiry job |
-| `player_profiles` | `ix_player_profiles_sport_city_level (sport_id, city, skill_level)` | FR-SH-03 search |
-| `player_availability` | `ix_player_availability_profile_day (player_profile_id, day_of_week)` | Availability overlap |
-| `notifications` | `ix_notifications_user_unread (user_id, is_read, created_at DESC)` | Notification centre |
-| `chat_messages` | `ix_chat_messages_room_created (room_id, created_at DESC)` | Paginated history |
-| `tournament_teams` | `ix_tournament_teams_tournament_status (tournament_id, status)` | Pending list, capacity count |
-| `matches` | `ix_matches_tournament_scheduled (tournament_id, scheduled_at)` | Fixture lists |
-| `standings` | `uq_standings_group_team` | Table updates |
-| `match_player_stats` | `ix_match_player_stats_user_id` | Personal dashboard |
-| `player_ratings` | `ix_player_ratings_sport_rating (sport_id, rating_value DESC)` | Leaderboards |
-| `scouting_reports` | `ix_scouting_reports_player_generated (player_id, generated_at DESC)` | Latest report |
-| `fm_fixtures` | `ix_fm_fixtures_season_round (season_id, round_number)` | Season views |
+| `notifications` | `ix_notifications_user_unread (user_id, is_read, created_at DESC)` | Notification bell & unread counts |
+| `chat_messages` | `ix_chat_messages_room_created (room_id, created_at DESC)` | Paginated chat history |
+| `venues` | `ix_venues_owner_id`, `ix_venues_city_district` | Owner venues & city filtering |
+| `bookings` | `uq_bookings_court_date_slot`, `ix_bookings_court_id`, `ix_bookings_user_id`, `ix_bookings_booking_date` | Double-booking guard & availability lookups |
+| `pickup_matches` | `ix_pickup_matches_host_id`, `ix_pickup_matches_sport_id`, `ix_pickup_matches_match_date`, `ix_pickup_matches_status`, `ix_pickup_matches_booking_id` | Discovery, Smart Match, CourtBook link |
+| `tournament_matches` | `ix_tournament_matches_tournament_id`, `ix_tournament_matches_match_date`, `uq_tournament_matches_court_date_slot` | Fixtures & conflict-free scheduling |
+| `workouts` | `ix_workouts_user_date`, `ix_workouts_user_sport_date` | SportIQ weekly mileage & pace recalculation |
+| `goals` | `ix_goals_user_status`, `ix_goals_user_sport_status` | Active goal progress evaluation |
+| `training_plans` | `ix_training_plans_user_status` | User plan listing |
+| `training_plan_details` | `ix_plan_details_week` | Weekly plan loading |
+| `scouting_reports` | `(athlete_profile_id, id)` | Latest report lookup |
+| `clubs`, `club_players`, `lineups` | `clubs(owner_id)`, `club_players(club_id, user_id)`, `lineups(club_id, is_active)` | Squad loading & active lineup lookup |
 
 ---
 
-## 12. Enumerations
+## 12. Enumerations & State Machines
 
 | Column | Allowed values |
 |--------|----------------|
@@ -856,29 +773,27 @@ COMMIT;
 | `player_profiles.skill_level` | `beginner`, `intermediate`, `advanced`, `pro` |
 | `chat_rooms.type` | `direct`, `team`, `tournament` |
 | `chat_messages.message_type` | `text`, `image`, `system` |
-| `venues.status` | `pending`, `approved`, `rejected`, `suspended` |
-| `bookings.status` | `pending`, `confirmed`, `cancelled`, `completed`, `expired` |
-| `payments.status` | `initiated`, `succeeded`, `failed`, `refunded` |
-| `team_members.status` | `invited`, `active`, `declined`, `left`, `removed` |
-| `tournaments.format` | `round_robin`, `knockout`, `group_knockout` |
-| `tournaments.status` | `draft`, `open`, `closed`, `ongoing`, `completed`, `cancelled` |
-| `tournament_teams.status` | `pending`, `approved`, `rejected`, `withdrawn` |
-| `matches.status` | `scheduled`, `live`, `finished`, `postponed`, `cancelled` |
-| `fm_seasons.status` | `upcoming`, `active`, `finished` |
-| `fm_fixtures.status` | `scheduled`, `played` |
-
-### State machines
+| `bookings.status` | `confirmed`, `cancelled`, `completed`, `pending` |
+| `team_members.role` | `captain`, `member` |
+| `pickup_matches.status` | `open`, `full`, `ongoing`, `completed`, `cancelled` |
+| `match_players.status` | `joined`, `left`, `removed` |
+| `tournaments.format` | `round_robin`, `single_elimination`, `double_elimination`, `group_stage` |
+| `tournaments.status` | `draft`, `open`, `registration_closed`, `ongoing`, `completed`, `cancelled` |
+| `tournament_teams.status` | `pending`, `approved`, `rejected` |
+| `tournament_matches.status` | `scheduled`, `ongoing`, `completed`, `cancelled`, `postponed` |
+| `match_events.event_type` | `goal`, `assist`, `yellow_card`, `red_card`, `own_goal` |
+| `workouts.workout_type` | `easy`, `long`, `interval`, `strength`, `match` |
+| `goals.target_metric` | `distance_km`, `target_pace`, `weekly_sessions`, `target_time_min` |
+| `goals.status` | `active`, `completed`, `expired` |
+| `training_plans.status` | `active`, `completed`, `paused`, `archived` |
+| `training_plan_details.session_type` | `easy`, `long`, `interval`, `rest` |
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> pending: create booking
-    pending --> confirmed: payment succeeded
-    pending --> expired: hold timeout
-    pending --> cancelled: user cancels
-    confirmed --> cancelled: cancel before cutoff
-    confirmed --> completed: end_time passed
-    expired --> [*]
+    [*] --> confirmed: create booking
+    confirmed --> cancelled: user/owner/admin cancels (slot freed)
+    confirmed --> completed: booking date passed
     cancelled --> [*]
     completed --> [*]
 ```
@@ -886,13 +801,12 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> pending: captain registers
-    pending --> approved: organizer approves
-    pending --> rejected: organizer rejects
-    pending --> withdrawn: captain withdraws
-    approved --> withdrawn: captain withdraws
-    rejected --> [*]
-    withdrawn --> [*]
+    [*] --> open: host creates match (1/max_players)
+    open --> full: join reaches max_players
+    full --> open: player leaves (< max_players)
+    open --> completed: host completes match
+    full --> completed: host completes match
+    open --> cancelled: host cancels
 ```
 
 ---
@@ -901,43 +815,42 @@ stateDiagram-v2
 
 | # | Table | Module | Main purpose | Key requirements |
 |---|-------|--------|--------------|------------------|
-| 1 | `users` | Core | Accounts and credentials | FR-CORE-01…07 |
-| 2 | `roles` | Core | Role catalogue | FR-CORE-05, 07 |
-| 3 | `user_roles` | Core | User ↔ role assignment (M:N) | FR-CORE-05, 07 |
-| 4 | `refresh_tokens` | Core | Revocable refresh tokens | FR-CORE-04, NFR-SEC-03 |
-| 5 | `sports` | Core | Sports catalogue | FR-CORE-08 |
-| 6 | `player_profiles` | Core / SportHub | Per-sport player profile | FR-SH-01 |
-| 7 | `player_availability` | Core / SportHub | Weekly availability | FR-SH-02, 03 |
-| 8 | `notifications` | Core | In-app notifications | FR-CORE-09, 12 |
-| 9 | `chat_rooms` | Core / SportHub | Direct, team, tournament rooms | FR-SH-07 |
-| 10 | `chat_room_members` | Core / SportHub | Room membership | FR-SH-07, 08 |
-| 11 | `chat_messages` | Core / SportHub | Messages | FR-SH-08, 10 |
-| 12 | `venues` | CourtBook | Facilities | FR-CB-01, 03, 04 |
-| 13 | `courts` | CourtBook | Bookable courts | FR-CB-02, 08 |
-| 14 | `court_closures` | CourtBook | Maintenance / blocked time | FR-CB-11 |
-| 15 | `bookings` | CourtBook | Reservations (exclusion constraint) | FR-CB-06…10 |
-| 16 | `payments` | CourtBook | Payment records | FR-CB-09, 14 |
-| 17 | `venue_reviews` | CourtBook | Ratings and comments | FR-CB-13 |
-| 18 | `teams` | SportHub | Teams | FR-SH-04, 06 |
-| 19 | `team_members` | SportHub | Team membership and invitations | FR-SH-05, 06 |
-| 20 | `tournaments` | SportArena | Tournaments | FR-SA-01…03 |
-| 21 | `tournament_teams` | SportArena | Registrations and approval | FR-SA-04…08 |
-| 22 | `groups` | SportArena | Tournament groups | FR-SA-09 |
-| 23 | `matches` | SportArena | Fixtures and results | FR-SA-10, 11 |
-| 24 | `standings` | SportArena | Group tables | FR-SA-11, 12 |
-| 25 | `match_player_stats` | SportIQ | Per-player match stats | FR-SIQ-01, 02 |
-| 26 | `player_ratings` | SportIQ | Current Elo per sport | FR-SIQ-03, 06 |
-| 27 | `rating_history` | SportIQ | Elo audit trail | FR-SIQ-04 |
-| 28 | `scouting_reports` | SportScout AI | AI report snapshots | FR-SC-01, 02, 06 |
-| 29 | `scout_watchlists` | SportScout AI | Coach watchlist | FR-SC-04 |
-| 30 | `fm_clubs` | Football Manager Lite | Virtual clubs | FR-FM-01 |
-| 31 | `fm_players` | Football Manager Lite | Virtual players | FR-FM-02, 03 |
-| 32 | `fm_seasons` | Football Manager Lite | Seasons | FR-FM-06 |
-| 33 | `fm_fixtures` | Football Manager Lite | Fixtures and simulation results | FR-FM-05…07 |
-| 34 | `fm_lineups` | Football Manager Lite | Lineup per fixture | FR-FM-04 |
+| 1 | `roles` | Core | Role catalogue | FR-CORE-05, 07 |
+| 2 | `users` | Core | Accounts, credentials, scouting opt-in | FR-CORE-01…07 |
+| 3 | `user_roles` | Core | User ↔ role M:N pivot | FR-CORE-05, 07 |
+| 4 | `sports` | Core | Sports catalogue | FR-CORE-08 |
+| 5 | `notifications` | Core | In-app notifications | FR-CORE-09 |
+| 6 | `chat_rooms` | Core / SportHub | Direct, team, tournament rooms | FR-SH-06 |
+| 7 | `chat_room_members` | Core / SportHub | Chat room membership | FR-SH-04, 06 |
+| 8 | `chat_messages` | Core / SportHub | Chat message history | FR-SH-06 |
+| 9 | `venues` | CourtBook | Venues and opening hours | FR-CB-01, 03 |
+| 10 | `courts` | CourtBook | Bookable courts per sport | FR-CB-02, 04 |
+| 11 | `bookings` | CourtBook | Court reservations (unique partial index) | FR-CB-05…09 |
+| 12 | `player_profiles` | SportHub | Player matchmaking profile | FR-SH-01 |
+| 13 | `player_availability` | SportHub | Weekly player availability slots | FR-SH-01 |
+| 14 | `teams` | SportHub / SportArena | Teams | FR-SH-02 |
+| 15 | `team_members` | SportHub / SportArena | Team roster & captaincy | FR-SH-02 |
+| 16 | `pickup_matches` | SportHub | Pickup matches (optional `booking_id`) | FR-SH-03, 04, 07 |
+| 17 | `match_players` | SportHub | Pickup match participants & attendance | FR-SH-03, 04 |
+| 18 | `pickup_ratings` | SportHub | Post-match peer skill/punctuality ratings | FR-SH-05 |
+| 19 | `tournaments` | SportArena | Tournaments | FR-SA-01 |
+| 20 | `tournament_teams` | SportArena | Team registrations & approvals | FR-SA-02, 03 |
+| 21 | `tournament_groups` | SportArena | Tournament groups | FR-SA-04 |
+| 22 | `group_teams` | SportArena | Group ↔ team assignment | FR-SA-04 |
+| 23 | `tournament_matches` | SportArena | Scheduled & completed fixtures | FR-SA-05, 06 |
+| 24 | `match_events` | SportArena | Goals, assists, cards | FR-SA-06 |
+| 25 | `performance_metrics` | SportIQ | Per-sport & overall Elo, distance, pace, stats | FR-SIQ-01 |
+| 26 | `workouts` | SportIQ | Logged workouts | FR-SIQ-02 |
+| 27 | `goals` | SportIQ | Fitness & performance goals | FR-SIQ-03 |
+| 28 | `training_plans` | SportIQ | AI progressive training plans | FR-SIQ-04 |
+| 29 | `training_plan_details` | SportIQ | Daily plan sessions (`easy`/`interval`/`long`/`rest`) | FR-SIQ-04, 05 |
+| 30 | `athlete_profiles` | SportScout AI | Physical & athletic combine profile | FR-SC-01 |
+| 31 | `benchmarks` | SportScout AI | Sport metric mean/std/weight benchmarks | FR-SC-02 |
+| 32 | `scouting_reports` | SportScout AI | Immutable percentile + KNN evaluation snapshots | FR-SC-02 |
+| 33 | `watchlists` | SportScout AI | Coach private talent watchlist | FR-SC-03 |
+| 34 | `sport_reference_profiles` | SportScout AI | KNN reference exemplars per sport | FR-SC-02 |
+| 35 | `clubs` | Football Manager Lite | Virtual football clubs | FR-FM-01 |
+| 36 | `club_players` | Football Manager Lite | Club squad players (optional `user_id` import) | FR-FM-02 |
+| 37 | `lineups` | Football Manager Lite | Saved 11-slot tactical lineups | FR-FM-03 |
 
-**Total: 34 tables** (11 core, 6 CourtBook, 2 teams, 5 SportArena, 3 SportIQ, 2 SportScout AI, 5 Football Manager Lite).
-
-> Schema is implemented in Step 2 by versioned migrations; this document is
-> the single source of truth until then. Any later schema change must update
-> this file in the same pull request.
+**Total: 37 domain tables** (plus Laravel framework infrastructure tables `cache`, `jobs`, `sessions`).

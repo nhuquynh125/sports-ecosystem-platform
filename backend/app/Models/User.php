@@ -22,10 +22,10 @@ class User extends Authenticatable implements JWTSubject
     protected $hidden = ['password_hash', 'remember_token'];
 
     protected $casts = [
-        'is_active'       => 'boolean',
-        'allow_scouting'  => 'boolean',
-        'date_of_birth'   => 'date',
-        'last_login_at'   => 'datetime',
+        'is_active' => 'boolean',
+        'allow_scouting' => 'boolean',
+        'date_of_birth' => 'date',
+        'last_login_at' => 'datetime',
         'email_verified_at' => 'datetime',
     ];
 
@@ -52,7 +52,7 @@ class User extends Authenticatable implements JWTSubject
     public function roles()
     {
         return $this->belongsToMany(Role::class, 'user_roles', 'user_id', 'role_id')
-                    ->withPivot('assigned_at', 'assigned_by');
+            ->withPivot('assigned_at', 'assigned_by');
     }
 
     public function playerProfile()
@@ -63,5 +63,27 @@ class User extends Authenticatable implements JWTSubject
     public function notifications()
     {
         return $this->hasMany(Notification::class, 'user_id');
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->roles->contains('name', $role);
+    }
+
+    public function teams()
+    {
+        return $this->belongsToMany(Team::class, 'team_members', 'user_id', 'team_id')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function performanceMetrics()
+    {
+        return $this->hasMany(PerformanceMetric::class, 'user_id');
+    }
+
+    public function bookings()
+    {
+        return $this->hasMany(Booking::class, 'user_id');
     }
 }

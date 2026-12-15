@@ -11,7 +11,7 @@ class CheckRole
     public function handle(Request $request, Closure $next, string ...$roles): mixed
     {
         $user = JWTAuth::parseToken()->authenticate();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['detail' => 'Unauthenticated.'], 401);
         }
 

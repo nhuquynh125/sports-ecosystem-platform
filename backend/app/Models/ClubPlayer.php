@@ -1,8 +1,7 @@
 <?php
 
-namespace App\Models\Fm;
+namespace App\Models;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -27,16 +26,16 @@ class ClubPlayer extends Model
 
     /** pace, shooting, passing, defending, physical weights per position (each row sums to 1.0) */
     private const WEIGHTS = [
-        'GK'  => [0.10, 0.10, 0.15, 0.45, 0.20],
-        'CB'  => [0.10, 0.10, 0.10, 0.45, 0.25],
-        'LB'  => [0.25, 0.10, 0.20, 0.30, 0.15],
-        'RB'  => [0.25, 0.10, 0.20, 0.30, 0.15],
+        'GK' => [0.10, 0.10, 0.15, 0.45, 0.20],
+        'CB' => [0.10, 0.10, 0.10, 0.45, 0.25],
+        'LB' => [0.25, 0.10, 0.20, 0.30, 0.15],
+        'RB' => [0.25, 0.10, 0.20, 0.30, 0.15],
         'CDM' => [0.10, 0.15, 0.25, 0.30, 0.20],
-        'CM'  => [0.15, 0.15, 0.30, 0.20, 0.20],
+        'CM' => [0.15, 0.15, 0.30, 0.20, 0.20],
         'CAM' => [0.20, 0.25, 0.30, 0.05, 0.20],
-        'LW'  => [0.30, 0.25, 0.25, 0.10, 0.10],
-        'RW'  => [0.30, 0.25, 0.25, 0.10, 0.10],
-        'ST'  => [0.25, 0.40, 0.15, 0.05, 0.15],
+        'LW' => [0.30, 0.25, 0.25, 0.10, 0.10],
+        'RW' => [0.30, 0.25, 0.25, 0.10, 0.10],
+        'ST' => [0.25, 0.40, 0.15, 0.05, 0.15],
     ];
 
     protected static function booted(): void

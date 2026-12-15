@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Support\Fm;
+namespace App\Support;
 
 /**
  * Deterministic attribute generator: same (position, seed) always yields the same stats.
@@ -10,16 +10,16 @@ class RatingGenerator
 {
     // pace, shooting, passing, defending, physical offsets from the player's base level
     private const PROFILE = [
-        'GK'  => [-20, -35, -10,   5,  -5],
-        'CB'  => [ -8, -25,  -8,  12,   8],
-        'LB'  => [  6, -12,   0,   5,   0],
-        'RB'  => [  6, -12,   0,   5,   0],
-        'CDM' => [ -5, -12,   3,  10,   6],
-        'CM'  => [  0,  -3,   8,   0,   0],
-        'CAM' => [  2,   6,  10, -20,  -8],
-        'LW'  => [ 10,   3,   3, -22, -12],
-        'RW'  => [ 10,   3,   3, -22, -12],
-        'ST'  => [  4,  12,  -5, -28,   2],
+        'GK' => [-20, -35, -10,   5,  -5],
+        'CB' => [-8, -25,  -8,  12,   8],
+        'LB' => [6, -12,   0,   5,   0],
+        'RB' => [6, -12,   0,   5,   0],
+        'CDM' => [-5, -12,   3,  10,   6],
+        'CM' => [0,  -3,   8,   0,   0],
+        'CAM' => [2,   6,  10, -20,  -8],
+        'LW' => [10,   3,   3, -22, -12],
+        'RW' => [10,   3,   3, -22, -12],
+        'ST' => [4,  12,  -5, -28,   2],
     ];
 
     /** @return array{pace:int,shooting:int,passing:int,defending:int,physical:int} */
@@ -39,6 +39,6 @@ class RatingGenerator
 
     private static function rnd(int $seed, int $i, int $min, int $max): int
     {
-        return $min + (crc32($seed . ':' . $i) % ($max - $min + 1));
+        return $min + (crc32($seed.':'.$i) % ($max - $min + 1));
     }
 }

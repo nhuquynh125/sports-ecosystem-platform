@@ -24,13 +24,13 @@ class TrainingPlanDetail extends Model
     ];
 
     protected $casts = [
-        'week_number'         => 'integer',
-        'day_of_week'         => 'integer',
-        'target_distance_km'  => 'float',
+        'week_number' => 'integer',
+        'day_of_week' => 'integer',
+        'target_distance_km' => 'float',
         'target_duration_min' => 'integer',
-        'target_pace'         => 'float',
-        'is_completed'        => 'boolean',
-        'completed_at'        => 'datetime',
+        'target_pace' => 'float',
+        'is_completed' => 'boolean',
+        'completed_at' => 'datetime',
     ];
 
     public function plan(): BelongsTo

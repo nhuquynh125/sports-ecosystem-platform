@@ -3,9 +3,9 @@ import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
-import { AuthLayout } from '@/components/shared/AuthLayout'
-import { Field } from '@/components/shared/Field'
-import { FormAlert } from '@/components/shared/FormAlert'
+import { AuthLayout } from '@/components/AuthLayout'
+import { Field } from '@/components/Field'
+import { FormAlert } from '@/components/FormAlert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/use-auth'
@@ -19,13 +19,13 @@ const schema = z.object({
 })
 type FormValues = z.infer<typeof schema>
 
-// Accounts created by `python scripts/seed.py` (development only).
+// Demo accounts seeded by `php artisan db:seed` (development only).
 const DEMO_ACCOUNTS = [
-  { label: 'Admin', email: 'admin@example.com' },
-  { label: 'Player', email: 'player@example.com' },
-  { label: 'Coach', email: 'coach@example.com' },
-  { label: 'Organizer', email: 'organizer@example.com' },
-  { label: 'Owner', email: 'owner@example.com' },
+  { label: 'Admin', email: 'admin@sporthub.local' },
+  { label: 'Player', email: 'player@sporthub.local' },
+  { label: 'Coach', email: 'coach@sporthub.local' },
+  { label: 'Organizer', email: 'organizer@sporthub.local' },
+  { label: 'Owner', email: 'owner@sporthub.local' },
 ]
 
 interface LocationState {
@@ -90,7 +90,7 @@ export function LoginPage() {
       {import.meta.env.DEV && (
         <div className="mt-8 rounded-lg border border-dashed p-3">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Dev only · seeded demo logins (password Password123!)
+            Dev only Â· seeded demo logins (password Password123!)
           </p>
           <div className="flex flex-wrap gap-1.5">
             {DEMO_ACCOUNTS.map((account) => (
