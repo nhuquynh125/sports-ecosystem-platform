@@ -45,6 +45,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Tournaments', to: '/tournaments', icon: Trophy },
 	{ label: 'Matches', to: '/matches', icon: Swords },
 	{ label: 'My matches', to: '/matches/me', icon: ListChecks },
+  { label: 'SportIQ', to: '/sportiq', icon: Activity },
     ],
   },
   {
