@@ -10,6 +10,12 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 const SportIQPage = lazy(() => import('@/pages/sportiq/SportIQPage').then((m) => ({ default: m.SportIQPage })))
+
+const EvaluatePage = lazy(() => import('@/pages/scout/EvaluatePage').then((m) => ({ default: m.EvaluatePage })))
+const ReportPage = lazy(() => import('@/pages/scout/ReportPage').then((m) => ({ default: m.ReportPage })))
+const ComparePage = lazy(() => import('@/pages/scout/ComparePage').then((m) => ({ default: m.ComparePage })))
+const CoachScoutingPage = lazy(() => import('@/pages/coach/CoachScoutingPage').then((m) => ({ default: m.CoachScoutingPage })))
+
 // Admin
 const AdminUsersPage = lazy(() =>
   import('@/pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
@@ -190,6 +196,13 @@ export default function App() {
               }
             />
           </Route>
+          {/* SportScout AI (coach / admin) */}
+<Route element={<ProtectedRoute roles={['coach', 'admin']} />}>
+  <Route path="/scout/evaluate" element={<Suspense fallback={<SuspenseFallback />}><EvaluatePage /></Suspense>} />
+  <Route path="/scout/report/:id" element={<Suspense fallback={<SuspenseFallback />}><ReportPage /></Suspense>} />
+  <Route path="/scout/compare" element={<Suspense fallback={<SuspenseFallback />}><ComparePage /></Suspense>} />
+  <Route path="/coach/scouting" element={<Suspense fallback={<SuspenseFallback />}><CoachScoutingPage /></Suspense>} />
+</Route>
           <Route path="/matches" element={<Suspense fallback={<SuspenseFallback />}><MatchesPage /></Suspense>} />
           <Route path="/matches/create" element={<Suspense fallback={<SuspenseFallback />}><CreateMatchPage /></Suspense>} />
           <Route path="/matches/me" element={<Suspense fallback={<SuspenseFallback />}><MyMatchesPage /></Suspense>} />

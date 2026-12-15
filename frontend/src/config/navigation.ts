@@ -53,7 +53,9 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'My venues', to: '/owner/venues', icon: Building2, roles: ['venue_owner', 'admin'] },
       { label: 'My tournaments', to: '/organizer/tournaments', icon: ClipboardList, roles: ['organizer', 'admin'] },
-      { label: 'Scouting', to: '/scouting', icon: Radar, roles: ['coach', 'admin'], soon: true },
+      { label: 'Talent discovery', to: '/coach/scouting', icon: Radar, roles: ['coach', 'admin'] },
+{ label: 'Evaluate athlete', to: '/scout/evaluate', icon: Activity, roles: ['coach', 'admin'] },
+{ label: 'Compare athletes', to: '/scout/compare', icon: Scale, roles: ['coach', 'admin'] },
     ],
   },
   {
