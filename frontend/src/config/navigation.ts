@@ -1,16 +1,19 @@
 import {
+  Activity,
   Building2,
+  CalendarCheck2,
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
+  ListChecks,
   Radar,
+  Scale,
   ShieldCheck,
+  Swords,
   Trophy,
   UserCircle,
   Users,
   type LucideIcon,
-  ListChecks,
-  Swords,
 } from 'lucide-react'
 import type { Role } from '@/config/roles'
 
@@ -45,7 +48,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Tournaments', to: '/tournaments', icon: Trophy },
 	{ label: 'Matches', to: '/matches', icon: Swords },
 	{ label: 'My matches', to: '/matches/me', icon: ListChecks },
-  { label: 'SportIQ', to: '/sportiq', icon: Activity },
+      { label: 'SportIQ', to: '/sportiq', icon: Activity },
+      { label: 'Training Plans', to: '/sportiq/plans', icon: CalendarCheck2 },
     ],
   },
   {

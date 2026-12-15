@@ -96,11 +96,43 @@ export interface FeatureBreakdown {
   availability_overlap_ratio: number
   on_time_attendance_rate: number
   avg_rating: number
+  co_play_history: number
 }
 export interface PlayerRecommendation {
   user: MatchPerson
   suitability_pct: number
+  co_play_count: number
   breakdown: FeatureBreakdown
+}
+
+export interface EvaluationMetricRow {
+  metric: string
+  v1: number
+  v2: number
+  delta: number
+  improvement_pct: number
+}
+
+export interface SmartMatchEvaluation {
+  k: number
+  version: string
+  dataset: {
+    scenarios_count: number
+    candidates_per_scenario: number
+    total_evaluations: number
+    source: string
+  }
+  weights: {
+    v1: Record<string, number>
+    v2: Record<string, number>
+  }
+  metrics_table: EvaluationMetricRow[]
+  summary: {
+    v1: Record<string, number>
+    v2: Record<string, number>
+    delta: Record<string, number>
+  }
+  evaluated_at: string
 }
 
 // ── normalizers ──────────────────────────────────────────────────────────────
@@ -168,6 +200,7 @@ function toRecommendation(raw: unknown): PlayerRecommendation {
   return {
     user: { ...user, id: num(r.user_id, user.id) },
     suitability_pct: Math.min(100, Math.max(0, num(r.suitability_pct ?? r.match_percentage))),
+    co_play_count: num(r.co_play_count),
     breakdown: {
       sport_match: num(b.sport_match),
       skill_level_proximity: num(b.skill_level_proximity),
@@ -175,6 +208,7 @@ function toRecommendation(raw: unknown): PlayerRecommendation {
       availability_overlap_ratio: num(b.availability_overlap_ratio),
       on_time_attendance_rate: num(b.on_time_attendance_rate),
       avg_rating: num(b.avg_rating),
+      co_play_history: num(b.co_play_history),
     },
   }
 }
@@ -187,6 +221,7 @@ export const matchKeys = {
   detail: (id: number) => ['matches', 'detail', id] as const,
   chat: (roomId: number) => ['chat', roomId] as const,
   smart: (matchId: number) => ['smart-match', matchId] as const,
+  smartEval: (k = 3) => ['smart-match', 'evaluate', k] as const,
 }
 
 // ── matches ──────────────────────────────────────────────────────────────────
@@ -295,6 +330,14 @@ export function useSmartMatch(matchId: number, topN = 8) {
       api
         .post('/ai/smart-match', { match_id: matchId, top_n: topN })
         .then((r) => toList(rec(unwrapOne(r.data)).recommendations).map(toRecommendation)),
+  })
+}
+
+export function useSmartMatchEvaluation(k = 3) {
+  return useQuery({
+    queryKey: matchKeys.smartEval(k),
+    staleTime: 300_000,
+    queryFn: () => api.get<SmartMatchEvaluation>('/ai/smart-match/evaluate', { params: { k } }).then((r) => r.data),
   })
 }
 

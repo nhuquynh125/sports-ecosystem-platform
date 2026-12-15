@@ -11,7 +11,8 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CreateGoalModal, GoalsPanel } from './GoalsPanel'
 import { LogWorkoutModal } from './LogWorkoutModal'
-import { PaceChart, VolumeChart } from './sportIQcharts'
+import { PaceChart, VolumeChart } from './SportIQcharts'
+import { SportIQTabs } from './SportIQTabs'
 import { WorkoutHistory } from './WorkoutHistory'
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -67,6 +68,7 @@ export function SportIQPage() {
           </>
         }
       />
+      <SportIQTabs />
 
       {summary.isPending ? (
         <div className="space-y-6">

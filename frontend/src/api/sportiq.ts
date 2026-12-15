@@ -111,6 +111,61 @@ export interface GoalPayload {
   deadline: string
 }
 
+export type SessionType = 'easy' | 'long' | 'interval' | 'rest'
+
+export interface TrainingPlanDetail {
+  id: number
+  training_plan_id: number
+  week_number: number
+  day_of_week: number
+  session_type: SessionType
+  target_distance_km: number | null
+  target_duration_min: number
+  target_pace: number | null
+  instructions: string | null
+  is_completed: boolean
+  completed_at: string | null
+  workout_id: number | null
+}
+
+export interface TrainingPlan {
+  id: number
+  user_id: number
+  sport_id: number
+  goal_id: number | null
+  sport?: SportRef
+  goal?: Goal | null
+  goal_description: string
+  start_date: string
+  end_date: string
+  total_weeks: number
+  ai_explanation: string
+  status: 'active' | 'completed' | 'paused' | 'archived'
+  completed_sessions: number
+  total_sessions: number
+  progress_pct: number
+  details?: TrainingPlanDetail[]
+  created_at?: string
+}
+
+export interface GenerateTrainingPlanPayload {
+  sport_id?: number
+  goal_description?: string
+  total_weeks?: number
+  start_date?: string
+  current_distance_km?: number
+  target_distance_km?: number
+  current_time_min?: number
+  target_time_min?: number
+  goal_id?: number
+}
+
+export interface TogglePlanDetailResponse {
+  detail: TrainingPlanDetail
+  plan: TrainingPlan
+  updated_goals: Goal[]
+}
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 /** min/km (e.g. 5.7) -> "5:42" */
 export function formatPace(minPerKm: number | null | undefined): string {
@@ -137,6 +192,7 @@ export const sportiqKeys = {
   summary: (sportId?: number) => ['sportiq', 'summary', sportId ?? null] as const,
   workouts: (f: WorkoutFilters) => ['sportiq', 'workouts', f] as const,
   goals: (f: GoalFilters) => ['sportiq', 'goals', f] as const,
+  trainingPlans: (sportId?: number) => ['sportiq', 'training-plans', sportId ?? null] as const,
 }
 
 // ── queries ──────────────────────────────────────────────────────────────────
@@ -188,6 +244,32 @@ export function useCreateGoal() {
   return useMutation({
     mutationFn: (payload: GoalPayload) => api.post<Goal>('/sportiq/goals', payload).then((r) => r.data),
     meta: { silent: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: sportiqKeys.all }),
+  })
+}
+
+export function useTrainingPlans(sportId?: number) {
+  return useQuery({
+    queryKey: sportiqKeys.trainingPlans(sportId),
+    queryFn: () =>
+      api.get<Page<TrainingPlan>>('/sportiq/training-plans', { params: { sport_id: sportId, page_size: 20 } }).then((r) => r.data),
+  })
+}
+
+export function useGenerateTrainingPlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: GenerateTrainingPlanPayload) =>
+      api.post<TrainingPlan>('/sportiq/training-plans/generate', payload).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: sportiqKeys.all }),
+  })
+}
+
+export function useTogglePlanDetail() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (detailId: number) =>
+      api.patch<TogglePlanDetailResponse>(`/sportiq/training-plan-details/${detailId}/toggle`).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: sportiqKeys.all }),
   })
 }

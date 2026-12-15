@@ -14,6 +14,7 @@ use App\Http\Controllers\Scout\WatchlistController;
 use App\Http\Controllers\SportController;
 use App\Http\Controllers\SportIQ\GoalController;
 use App\Http\Controllers\SportIQ\SummaryController;
+use App\Http\Controllers\SportIQ\TrainingPlanController;
 use App\Http\Controllers\SportIQ\WorkoutController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TournamentController;
@@ -181,6 +182,7 @@ Route::middleware('auth.jwt')->group(function () {
 
     // ── AI Smart Match ──
     Route::post('/ai/smart-match', [SmartMatchController::class, 'recommend']);
+    Route::get('/ai/smart-match/evaluate', [SmartMatchController::class, 'evaluate']);
 
     // ── SportIQ ──
     // {id} không ràng buộc whereNumber: controller tự kiểm tra bằng ctype_digit() và trả 404 dạng JSON.
@@ -193,6 +195,10 @@ Route::middleware('auth.jwt')->group(function () {
         Route::post('/goals',           [GoalController::class, 'store']);
         Route::patch('/goals/{id}',     [GoalController::class, 'update']);
         Route::delete('/goals/{id}',    [GoalController::class, 'destroy']);
+
+        Route::get('/training-plans',                    [TrainingPlanController::class, 'index']);
+        Route::post('/training-plans/generate',          [TrainingPlanController::class, 'generate']);
+        Route::patch('/training-plan-details/{id}/toggle', [TrainingPlanController::class, 'toggleDetail']);
     });
 
     // ── SportScout AI (gộp thẳng vào đây, không cần routes/scout.php nữa) ──

@@ -10,6 +10,9 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 const SportIQPage = lazy(() => import('@/pages/sportiq/SportIQPage').then((m) => ({ default: m.SportIQPage })))
+const TrainingPlansPage = lazy(() =>
+  import('@/pages/sportiq/TrainingPlansPage').then((m) => ({ default: m.TrainingPlansPage })),
+)
 
 const EvaluatePage = lazy(() => import('@/pages/scout/EvaluatePage').then((m) => ({ default: m.EvaluatePage })))
 const ReportPage = lazy(() => import('@/pages/scout/ReportPage').then((m) => ({ default: m.ReportPage })))
@@ -208,6 +211,7 @@ export default function App() {
           <Route path="/matches/me" element={<Suspense fallback={<SuspenseFallback />}><MyMatchesPage /></Suspense>} />
           <Route path="/matches/:id" element={<Suspense fallback={<SuspenseFallback />}><MatchDetailPage /></Suspense>} />
           <Route path="/sportiq" element={<Suspense fallback={<SuspenseFallback />}><SportIQPage /></Suspense>} />
+          <Route path="/sportiq/plans" element={<Suspense fallback={<SuspenseFallback />}><TrainingPlansPage /></Suspense>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
